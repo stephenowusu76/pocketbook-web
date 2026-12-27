@@ -89,9 +89,12 @@ local server.
    as 1 MB ArrayBuffer chunks (`src/storage/db.ts`), which work everywhere and give random access,
    so a large book or PDF never has to be read whole.
 3. **Resource timing lists loads the CSP blocked** (Chromium records them, and fires Playwright
-   `request` events failed with "csp"). So the in-page check proves the policy instead: remote
-   image, stylesheet and frame probes added to the hostile page must each raise a CSP violation.
-   The Playwright test counts only requests that reach the network layer.
+   `request` events failed with "csp"), and **iPhone Safari delivered no CSP violation events** in
+   the first on-device run. So the in-page check tests the policy by its effect, with nothing
+   touching the network: an image, a stylesheet and a page from the app's own site but outside the
+   book's folder are added to the hostile page and must not load (polled, not event-driven; the
+   same probes do load under a policy that allows them, so the check can fail). The Playwright
+   test counts only requests that reach the network layer.
 4. **The service worker's cache lookups must ignore `Vary`.** Vite's preview sends `Vary: Origin`,
    module scripts are requested with an `Origin` header, the precache requests weren't, and the
    offline reload in Chromium got no JS or CSS.
@@ -101,7 +104,14 @@ local server.
    its text layer and finds web links, offline. `DecompressionStream("deflate-raw")`,
    `crypto.subtle`, module workers and the Highlight API are present in both engines.
 
-**Still to do:** run the checks page on a real iPhone, added to the Home Screen, then again in
+**On a real iPhone (iOS Safari 27.2, in a tab, 2026-12-27):** everything passed with a
+5.8 MB, 1,317-file EPUB, except the CSP check, which then relied on violation events and got
+none. The page was demonstrably under the CSP (its `sandbox` directive kept every script off), so
+the checks were changed: the CSP is now tested by effect (finding 3), and a new check confirms
+that events in the book page reach the app's listeners, which the reader's link catching and
+selection depend on.
+
+**Still to do:** rerun on the iPhone, added to the Home Screen, then again in
 Airplane Mode, and connect Safari's Web Inspector from the Mac to watch its network tab. That
 needs the GitHub Pages deployment (decision 1). Persistent storage is only granted to installed apps, so that
 check warns in a browser tab.

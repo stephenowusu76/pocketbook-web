@@ -8,7 +8,7 @@ import { createBookFrame, guardLinks, loadInFrame } from "../reader/frame";
 import { readAll } from "../engine/source";
 import { CHUNK_SIZE, closeDB, getFile, putFile } from "../storage/db";
 import type { Checks } from "./runner";
-import { HOSTILE_CHAPTER, HOSTILE_HOST, makeHostileEPUB } from "./hostileBook";
+import { HOSTILE_CHAPTER, makeHostileEPUB } from "./hostileBook";
 
 export interface Inputs {
   epub: Blob;
@@ -162,10 +162,16 @@ async function epub(checks: Checks, inputs: Inputs, area: HTMLElement, scope: st
     const opfPath = findRootfile(await archive.readText("META-INF/container.xml"));
     const opf = parseXML(await archive.readText(opfPath));
     const manifest = new Map<string, string>();
+    const navigation = new Set<string>();
     for (const item of opf.getElementsByTagNameNS("*", "item")) {
-      manifest.set(item.getAttribute("id") ?? "", resolvePath(opfPath, item.getAttribute("href") ?? ""));
+      const id = item.getAttribute("id") ?? "";
+      manifest.set(id, resolvePath(opfPath, item.getAttribute("href") ?? ""));
+      if ((item.getAttribute("properties") ?? "").split(/\s+/).includes("nav")) navigation.add(id);
     }
-    const spine = [...opf.getElementsByTagNameNS("*", "itemref")].map((ref) => manifest.get(ref.getAttribute("idref") ?? ""));
+    // Skip the table of contents and non-linear items: a real chapter is a better test.
+    const spine = [...opf.getElementsByTagNameNS("*", "itemref")]
+      .filter((ref) => !navigation.has(ref.getAttribute("idref") ?? "") && ref.getAttribute("linear") !== "no")
+      .map((ref) => manifest.get(ref.getAttribute("idref") ?? ""));
     for (const path of spine.slice(0, 20)) {
       if (!path || !archive.has(path)) continue;
       const doc = parseXML(await archive.readText(path), "application/xhtml+xml");
@@ -318,38 +324,87 @@ async function hostileBook(checks: Checks, area: HTMLElement, scope: string): Pr
     return leftover.length ? ["warn", `Stayed, but ${leftover.length} network-hint tag(s) survived.`] : ["pass", "Still on the book; refresh and hint tags were stripped."];
   });
 
-  // Resource timing can't tell a load the CSP blocked from one that went out (Chromium records
-  // both), so this checks the policy directly: remote loads added to the page now must each be
-  // refused with a CSP violation. The Playwright test separately confirms nothing reached the
-  // network layer.
-  await checks.run("hostile-csp", HOSTILE, "The book's CSP refuses outside loads", async () => {
-    const refused = new Set<string>();
-    const onViolation = (event: SecurityPolicyViolationEvent) => {
-      if (event.blockedURI.includes(HOSTILE_HOST)) refused.add(event.effectiveDirective.replace(/-elem$/, ""));
-    };
+  // Do events in the book page reach listeners the app adds? The reader's link catching and
+  // selection depend on it. A book-local image (allowed) is added; its `load` listener should fire.
+  // Loading is checked by polling, so the answer doesn't depend on the thing being tested.
+  await checks.run("hostile-events", HOSTILE, "Events in the book page reach the app", async () => {
+    const img = page.createElementNS(XHTML, "img") as HTMLImageElement;
+    let heard = false;
+    img.addEventListener("load", () => (heard = true));
+    img.setAttribute("src", "pixel.png?events");
+    img.setAttribute("alt", "");
+    page.body.append(img);
+    const loaded = await poll(() => img.complete && img.naturalWidth > 0, 3000);
+    await poll(() => heard, 500);
+    img.remove();
+    if (!loaded) return ["fail", "The book's own image didn't load, so this couldn't be tested."];
+    return heard
+      ? ["pass", "A load event in the book page reached the app's listener."]
+      : ["fail", "The image loaded but the app's listener never heard it: events from the book page don't reach the app."];
+  });
+
+  // Resource timing can't tell a load the CSP blocked from one that went out, and violation events
+  // may not be delivered (iPhone Safari delivered none in the first on-device run). So the policy
+  // is tested by its effect, with nothing touching the network: files from the app's own site that
+  // sit outside this book's folder must not load into the page. The Playwright test separately
+  // confirms nothing reaches the network.
+  await checks.run("hostile-csp", HOSTILE, "The book's CSP confines it to its own files", async () => {
+    const events: string[] = [];
+    const onViolation = (event: SecurityPolicyViolationEvent) => events.push(event.effectiveDirective);
     page.addEventListener("securitypolicyviolation", onViolation);
-    const probe = (tag: string, attributes: Record<string, string>) => {
-      const element = page.createElementNS("http://www.w3.org/1999/xhtml", tag);
+    const add = <T extends Element>(tag: string, attributes: Record<string, string>) => {
+      const element = page.createElementNS(XHTML, tag) as unknown as T;
       for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
       page.body.append(element);
+      return element;
     };
-    probe("img", { src: `https://probe-img.${HOSTILE_HOST}/a.png`, alt: "" });
-    probe("link", { rel: "stylesheet", href: `https://probe-css.${HOSTILE_HOST}/a.css` });
-    probe("iframe", { src: `https://probe-frame.${HOSTILE_HOST}/`, title: "probe" });
-    const wanted = ["img-src", "style-src", "frame-src"];
-    for (let waited = 0; waited < 3000 && wanted.some((d) => !refused.has(d)); waited += 100) {
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
+    const appFile = (path: string) => new URL(path, scope).href;
+    const appCSS = [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')][0]?.href;
+
+    const img = add<HTMLImageElement>("img", { src: appFile("icons/icon-192.png"), alt: "" });
+    const probeBox = add<HTMLElement>("div", { class: "check" });
+    if (appCSS) add("link", { rel: "stylesheet", href: appCSS });
+    const child = add<HTMLIFrameElement>("iframe", { src: appFile("index.html"), title: "probe" });
+
+    const imgLoaded = () => img.complete && img.naturalWidth > 0;
+    // The app's stylesheet makes .check a flex box.
+    const cssApplied = () => frame.contentWindow!.getComputedStyle(probeBox).display === "flex";
+    const frameLoaded = () => {
+      try {
+        return child.contentDocument?.querySelector("#run") != null;
+      } catch {
+        return false;
+      }
+    };
+    await new Promise((resolve) => setTimeout(resolve, 2500));
     page.removeEventListener("securitypolicyviolation", onViolation);
 
-    const img = page.getElementById("remote-img") as HTMLImageElement | null;
-    if (img && img.naturalWidth > 0) return ["fail", "The book's remote image loaded."];
-    const missing = wanted.filter((d) => !refused.has(d));
-    if (missing.length) return ["fail", `No CSP violation for: ${missing.join(", ")}. Refused: ${[...refused].join(", ") || "nothing"}.`];
-    return ["pass", `Remote ${wanted.join(", ")} loads were each refused by the CSP; the book's remote image didn't load.`];
+    const leaked = [imgLoaded() && "image (img-src)", cssApplied() && "stylesheet (style-src)", frameLoaded() && "page in a frame (frame-src)"].filter(Boolean);
+    const remoteImg = page.getElementById("remote-img") as HTMLImageElement | null;
+    if (remoteImg && remoteImg.naturalWidth > 0) return ["fail", "The book's remote image loaded."];
+    if (!appCSS) return ["warn", "Couldn't find the app's stylesheet to probe with."];
+    if (leaked.length) return ["fail", `The CSP let in files from outside the book: ${leaked.join(", ")}.`];
+    return [
+      "pass",
+      `An image, a stylesheet and a page from outside the book's folder were all kept out. CSP violation events delivered: ${events.length ? [...new Set(events)].join(", ") : "none"}.`,
+    ];
   });
 
   checks.set("hostile-link", HOSTILE, "Tap “Leave the book” in the test page (try it)", "waiting", "The app should catch the tap and stay put.");
+  // If the tap isn't caught, the frame navigates away: notice that rather than wait forever.
+  const watch = setInterval(() => {
+    if (checks.results.get("hostile-link")?.status !== "waiting") return clearInterval(watch);
+    let left = false;
+    try {
+      left = frame.contentWindow?.location.href !== url;
+    } catch {
+      left = true;
+    }
+    if (left) {
+      clearInterval(watch);
+      checks.update("hostile-link", "fail", "The frame left the book: the app's click listener didn't catch the tap.");
+    }
+  }, 500);
   guardLinks(page, bookBase, (href) => {
     let stayed = false;
     try {
@@ -447,6 +502,17 @@ async function network(checks: Checks, frames: HTMLIFrameElement[]): Promise<voi
 }
 
 // MARK: - Helpers
+
+const XHTML = "http://www.w3.org/1999/xhtml";
+
+/** Resolves true as soon as `test` passes, or false after `ms`. */
+async function poll(test: () => boolean, ms: number): Promise<boolean> {
+  for (let waited = 0; waited <= ms; waited += 100) {
+    if (test()) return true;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  return test();
+}
 
 function findRootfile(containerXML: string): string {
   const rootfile = parseXML(containerXML).getElementsByTagNameNS("*", "rootfile")[0];
