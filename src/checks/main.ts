@@ -1,9 +1,12 @@
-import "./checks/checks.css";
-import { runPhase0 } from "./checks/phase0";
-import { Checks, render } from "./checks/runner";
-import { runningVersion, watchForUpdates } from "./updates";
+import "./checks.css";
+import { runPhase0 } from "./phase0";
+import { Checks, render } from "./runner";
+import { registerServiceWorker, runningVersion } from "../shell/serviceWorker";
 
-registerServiceWorker();
+void registerServiceWorker(showUpdateBanner).then(() => {
+  void showVersion();
+  navigator.serviceWorker?.addEventListener("controllerchange", () => void showVersion());
+});
 
 const checks = new Checks();
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -64,20 +67,6 @@ async function sample(path: string): Promise<Blob> {
   const response = await fetch(path);
   if (!response.ok) throw new Error(`couldn't load ${path}: HTTP ${response.status}`);
   return response.blob();
-}
-
-function registerServiceWorker(): void {
-  if (!("serviceWorker" in navigator)) return;
-  const register = import.meta.env.DEV
-    ? navigator.serviceWorker.register("/src/sw.ts", { type: "module", scope: "/" })
-    : navigator.serviceWorker.register("./sw.js", { scope: "./" });
-  register
-    .then((registration) => {
-      watchForUpdates(registration, showUpdateBanner);
-      void showVersion();
-      navigator.serviceWorker.addEventListener("controllerchange", () => void showVersion());
-    })
-    .catch((error) => console.error("service worker registration failed", error));
 }
 
 async function showVersion(): Promise<void> {

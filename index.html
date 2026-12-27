@@ -6,8 +6,9 @@
     <meta name="referrer" content="no-referrer" />
     <meta http-equiv="X-DNS-Prefetch-Control" content="off" />
     <title>PocketBook</title>
-    <meta name="description" content="An offline EPUB and PDF reader." />
-    <meta name="theme-color" content="#2B4673" />
+    <meta name="description" content="An offline EPUB and PDF reader. Your books never leave this device." />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#F4F2EE" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121214" />
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
@@ -17,44 +18,8 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   </head>
   <body>
-    <div id="update" class="update" role="status" hidden>
-      <span>A new version is ready.</span>
-      <button type="button">Update now</button>
-    </div>
-    <header>
-      <h1>PocketBook</h1>
-      <p>Phase 0 checks: does this browser do everything the offline reader needs?</p>
-      <p id="version" class="version"></p>
-    </header>
-
-    <main>
-      <section class="controls" aria-label="Run the checks">
-        <button id="run" type="button">Run checks</button>
-        <label>EPUB <input id="epub-file" type="file" accept=".epub,application/epub+zip" /></label>
-        <label>PDF <input id="pdf-file" type="file" accept=".pdf,application/pdf" /></label>
-        <p class="hint">Uses the bundled samples unless you pick your own files.</p>
-        <button id="copy" type="button" disabled>Copy report</button>
-        <span id="summary" role="status"></span>
-      </section>
-
-      <section id="results" aria-live="polite"></section>
-
-      <section class="stage">
-        <figure>
-          <figcaption>Sample book page</figcaption>
-          <div id="book-area" class="frame-area"></div>
-        </figure>
-        <figure>
-          <figcaption>Hostile test page</figcaption>
-          <div id="hostile-area" class="frame-area"></div>
-        </figure>
-        <figure>
-          <figcaption>PDF page 1</figcaption>
-          <div id="pdf-area" class="pdf-area"></div>
-        </figure>
-      </section>
-    </main>
-
-    <script type="module" src="/src/main.ts"></script>
+    <div id="app"></div>
+    <noscript>PocketBook needs JavaScript to run.</noscript>
+    <script type="module" src="/src/app/main.tsx"></script>
   </body>
 </html>

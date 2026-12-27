@@ -94,8 +94,14 @@ export default defineConfig({
     // Dev registers the worker from /src/sw.ts; this lets it control the whole site.
     headers: { "Service-Worker-Allowed": "/" },
   },
+  // JSX for Preact, compiled by Vite's own transformer (no plugin or Babel needed).
+  oxc: { jsx: { runtime: "automatic", importSource: "preact" } },
   build: {
     target: "es2022",
     sourcemap: true,
+    rollupOptions: {
+      // The app, and the device checks page (phase 0) it links to from Settings.
+      input: { index: resolve(import.meta.dirname, "index.html"), checks: resolve(import.meta.dirname, "checks.html") },
+    },
   },
 });

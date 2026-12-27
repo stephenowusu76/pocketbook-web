@@ -1,7 +1,8 @@
-// Runs the phase 0 checks page in each browser engine, online and then offline, and fails if any
+// Runs the phase 0 checks page (checks.html) in each browser engine, online and then offline, and fails if any
 // request at all goes anywhere but the local server.
 
-import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+import { watchNetwork } from "./network";
 import { PNG } from "pngjs";
 
 interface Result {
@@ -14,25 +15,6 @@ interface Result {
 
 // May legitimately warn in an automated browser tab.
 const MAY_WARN = new Set(["persist"]);
-
-/**
- * Every request for anything but the local server that reaches the network layer is recorded and
- * aborted, so a leak fails the test without reaching a real server. Loads the page's CSP blocks
- * never get this far (Chromium still fires a `request` event for them, failed with "csp").
- */
-async function watchNetwork(context: BrowserContext, appOrigin: string): Promise<string[]> {
-  const outside: string[] = [];
-  const isLocal = (url: string) =>
-    /^(data|blob|about):/.test(url) || ["localhost", "127.0.0.1"].includes(new URL(url).hostname) || new URL(url).origin === appOrigin;
-  await context.route(
-    (url) => !isLocal(url.href),
-    (route) => {
-      outside.push(route.request().url());
-      return route.abort();
-    },
-  );
-  return outside;
-}
 
 async function waitForWorker(page: Page) {
   await page.waitForFunction(() => navigator.serviceWorker?.controller != null, undefined, { timeout: 30_000 });
@@ -80,7 +62,7 @@ test("phase 0 checks pass online, then offline, with no outside requests", async
   const outside = await watchNetwork(context, new URL(testInfo.project.use.baseURL!).origin);
 
   // --- Online, first visit: the worker installs and caches the app.
-  await page.goto("./");
+  await page.goto("checks.html");
   await waitForWorker(page);
   let online = await runChecks(page);
 

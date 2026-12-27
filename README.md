@@ -3,10 +3,10 @@
 An offline EPUB and PDF reader as an installable web app: the web version of `../local_epub`.
 See [PLAN.md](PLAN.md) for the design, how "no internet" is enforced, and the roadmap.
 
-**Status: phases 0 and 1 done.** The app is still a checks page that tests, in the browser it's
-opened in, everything the reader depends on: the service worker serving book files offline, the
-book frame and its CSP against a hostile book, highlights and selection, IndexedDB storage,
-PDF.js, and the EPUB engine (opening a book, matching the browser's text, searching it).
+**Status: phases 0–2 done.** The app shell is in place (Library, Settings, updates, offline);
+adding and reading books come next. `checks.html` tests, in the browser it's opened in, everything
+the reader depends on: the service worker serving book files offline, the book frame and its CSP
+against a hostile book, highlights and selection, IndexedDB storage, PDF.js, and the EPUB engine.
 
 ## Layout
 
@@ -16,8 +16,10 @@ PDF.js, and the EPUB engine (opening a book, matching the browser's text, search
 | `src/storage/db.ts` | IndexedDB: book files as 1 MB chunks |
 | `src/reader/frame.ts` | The book frame and its link guard |
 | `src/pdf/pdfjs.ts` | PDF.js, pointed at its bundled data files |
+| `src/app/` | The app (Preact): shell, routes, Library and Settings screens |
+| `src/shell/` | The service worker from the page's side: registration, version, updates |
 | `src/sw.ts` | Service worker: offline cache and `book/<id>/<path>` |
-| `src/checks/` | The phase 0 checks page, including the hostile test book |
+| `src/checks/` | The device checks page (`checks.html`), including the hostile test book |
 | `tests/unit/` | Vitest: the engine (ported from the native app's tests), ZIP, robustness fuzzing, book server, sanitiser, storage |
 | `tests/e2e/` | Playwright in Chromium, WebKit and iPhone emulation: the checks page online then offline (failing on any outside request), the update flow, and engine/browser text parity |
 | `tests/fixtures/` | The native app's Gutenberg EPUBs, and `sample.pdf` |
@@ -51,7 +53,8 @@ PB_URL=https://stephenowusu76.github.io/pocketbook-web/ npm run e2e   # the same
 Service workers need HTTPS (or localhost), so this uses the GitHub Pages deployment. Every push
 to `main` runs `.github/workflows/deploy.yml`: unit tests, build, publish. Then:
 
-1. Open `https://<user>.github.io/<repo>/` in Safari, tap **Run checks**.
+1. Open `https://<user>.github.io/<repo>/checks.html` in Safari (or Settings → Device checks in
+   the app), tap **Run checks**.
 2. Share → **Add to Home Screen**, open it from there, run the checks again.
 3. Turn on Airplane Mode, open it from the Home Screen, run them again.
 4. Tap **Copy report** and paste the result back.

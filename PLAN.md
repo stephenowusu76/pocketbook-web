@@ -175,12 +175,25 @@ Differences from the Swift engine, by design:
   entity bombs impossible rather than bounded.
 - **The API is asynchronous**, since files come from IndexedDB.
 
-### Phase 2: App shell and installing
-Preact; offline-first launch; the checks page moves to `checks.html`. Done early, in phase 0:
-manifest and icons, and the update flow (`src/updates.ts`): a new version installs in the
-background, waits, and is switched to only when you tap **Update now**; the page asks the host
-for a newer version each time it opens. Phase 0 needed it because an updated worker otherwise
-waits until every page using the old one is closed, which a reload doesn't do.
+### Phase 2: App shell and installing ✅ (done 2026-12-27)
+
+- **Preact 11**, with JSX compiled by Vite's own transformer (no plugin, no Babel). The shell is
+  20 KB of JavaScript (8 KB compressed).
+- **`index.html` is the app** (`src/app/`): a Library tab (an empty state until phase 3) and a
+  Settings tab with the running version, **Check for updates**, storage (whether the browser will
+  keep the books when space is low, with a hint to add the app to the Home Screen if not, and how
+  much is used), a privacy note, and a link to the device checks. Hash routes (`#/settings`), so
+  every screen works from a static host and offline.
+- **Device checks moved to `checks.html`**, with a link back; both pages are cached for offline use.
+- **iPhone layout:** large titles, a bottom tab bar clear of the home indicator, safe-area insets,
+  light and dark following the system.
+- **Updates** (`src/shell/serviceWorker.ts`, from phase 0): the banner now lives in the app.
+  "Check for updates" says "you're offline" from `navigator.onLine` rather than waiting for a fetch
+  to fail, because Chromium's offline mode let the worker's update check through.
+- **Persistent storage** is requested at startup; Safari grants it to Home Screen apps.
+- **Tests:** `tests/e2e/app.spec.ts` (tabs, Settings, update check online and offline, the checks
+  link, a cold offline start, no page errors, no outside requests) in Chromium, WebKit and iPhone
+  emulation; the update test now drives the app's banner.
 
 ### Phase 3: Library
 Import with the file picker and drag-and-drop; duplicate check by
