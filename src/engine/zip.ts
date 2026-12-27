@@ -100,6 +100,14 @@ export class ZipArchive {
     return output;
   }
 
+  /** Where a stored (uncompressed) entry's data is in the archive, so it can be copied out as a
+   *  slice of the archive without being read into memory. */
+  async storedRange(entry: ZipEntry): Promise<[number, number]> {
+    if (entry.compressionMethod !== 0) throw new EPUBError("unsupportedArchive", `${entry.path} is compressed`);
+    if (entry.flags & 0x1) throw new EPUBError("encryptedEntry", entry.path);
+    return this.compressedRange(entry);
+  }
+
   /** Byte range of the entry's (still compressed) data inside the archive. */
   private async compressedRange(entry: ZipEntry): Promise<[number, number]> {
     const at = entry.localHeaderOffset;

@@ -340,10 +340,41 @@ Differences from the Swift engine, by design:
   going to sleep during long test runs: WebKit stops rendering, so its hit-testing goes stale.
   With the display kept awake (`npm run e2e:mac`) the whole suite passes. Not an app bug.
 
-### Phase 7: Backup, hardening, release
-Backup / Restore (a `.pocketbook` zip: library JSON plus book files, written with
-`src/engine/zipWriter.ts`); a VoiceOver pass; the no-network Playwright test extended to reading an
-EPUB and a PDF end to end; deploy.
+### Phase 7: Backup, accessibility, release ✅ (done 2026-12-27)
+
+- **Backup** (Settings → Back Up Library): one ZIP file ("PocketBook Backup 2026-12-27.zip") with
+  a manifest (every book's record, bookmarks and highlights, the reading settings), every book file
+  (stored as is) and every cover. It's written by a worker (`src/library/backupWorker.ts`) straight
+  into a file in the origin-private file system, so memory use stays flat however large the
+  library is, then offered to the share sheet (Save to Files, AirDrop) or downloaded. Where there's
+  no such file system (private browsing), it's made in memory. The ZIP is streamed by
+  `src/engine/zipStream.ts` (data descriptors; no ZIP64, so at most 4 GB) and opens in any unzip
+  tool. **Remembered PDF passwords aren't included**: a backup may end up in cloud storage, and
+  those passwords are stored unencrypted.
+- **Restore** (Settings → Restore from Backup…): shows what's in the file first, then merges: a
+  book already in the library (same file) is kept, with the backup's bookmarks and highlights added
+  and the more recent reading position kept; other books are copied out of the backup as slices
+  (never read into memory whole) and checked against the SHA-256 the manifest records, so a
+  damaged one is reported and skipped. A backup's book id already used by another book gets a new
+  id, and its bookmarks follow. Reading settings are restored. Restoring twice adds nothing twice.
+- **Accessibility:** axe (WCAG 2.1 A and AA rules) on every screen and dialog, light and dark
+  (`tests/e2e/accessibility.spec.ts`). It found and these were fixed: too little contrast for the
+  red Delete text in dark mode and the search-match orange in light mode; book cards whose spoken
+  name didn't contain their visible text in order (now built from it, with hidden words between,
+  so Voice Control users can say what they see); PDF pages marked as images though they hold links
+  (now labelled groups); the zoom button's spoken name missing its visible percentage. Beyond
+  axe: the page position is announced after each turn (a web page can't tell VoiceOver is on, to
+  switch to scrolling as the native app does), closing a dialog puts focus back on what opened it,
+  and Reduce Motion turns off smooth page turns and transitions.
+- **Tests:** streaming ZIP and backup/restore unit tests (round trip, merging, id collisions,
+  damage, wrong files); `tests/e2e/backup.spec.ts` backs up a library offline and restores it into
+  a fresh browser profile (books, a reading position, a bookmark, sepia), checks restoring twice
+  and refusing a non-backup, with no outside requests. The worker path (into the origin-private
+  file system) runs in Chromium and in a persistent WebKit profile; Playwright's WebKit profiles
+  are like private browsing, so its tests run the in-memory path.
+
+**Where it ends:** 180 unit tests and 45 end-to-end runs (Chromium, WebKit, iPhone emulation), all
+passing; every flow tested online and offline with no request leaving the machine.
 
 ---
 

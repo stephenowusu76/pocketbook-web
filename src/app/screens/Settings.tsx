@@ -1,6 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
 import { checkForUpdates, type UpdateCheck } from "../../shell/serviceWorker";
+import { BackupSection } from "../components/BackupSection";
 import { ChevronIcon } from "../components/Icons";
 import { formatBytes, isStandalone, useStorageStatus } from "../hooks";
 
@@ -12,6 +13,7 @@ export function Settings({ version }: { version: string | null }) {
       </header>
       <AppSection version={version} />
       <StorageSection />
+      <BackupSection />
       <Group title="Privacy">
         <div class="row row-text">
           <p>

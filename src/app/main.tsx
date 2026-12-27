@@ -9,3 +9,6 @@ render(<App />, document.getElementById("app")!);
 void navigator.storage?.persisted?.().then((persisted) => {
   if (!persisted) void navigator.storage.persist?.();
 });
+
+// A backup file made earlier is kept only until it's been saved somewhere: clear it out.
+void import("../library/backupClient").then(({ removeOldBackups }) => removeOldBackups());

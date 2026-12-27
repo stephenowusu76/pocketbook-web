@@ -148,7 +148,7 @@ test("reading a PDF: pages, links, outline, bookmarks, highlights, search, layou
   await expect(panel.locator(".annotation")).toHaveCount(1);
   await panel.getByRole("button", { name: "Done" }).click();
   await page.getByRole("link", { name: "Library" }).click();
-  await expect(page.getByRole("button", { name: /^The PocketBook Manual, PDF, by PocketBook tests, \d+% read$/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^The PocketBook Manual ?, PDF ?, by PocketBook tests ?, \d+% read$/ })).toBeVisible();
 
   expect(errors, "page errors").toEqual([]);
   expect(outside, "requests that tried to leave the machine").toEqual([]);

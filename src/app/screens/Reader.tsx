@@ -378,7 +378,8 @@ function ReaderFooter({ state, chapterCount }: { state: ReaderState; chapterCoun
         <span style={{ width: `${percent}%` }} />
       </div>
       <div class="reader-footer-row">
-        <span class="reader-position" id="reader-position">
+        {/* Announced after each turn: a web page can't tell VoiceOver is on to switch to scrolling. */}
+        <span class="reader-position" id="reader-position" aria-live="polite">
           {positionText(state, chapterCount)}
         </span>
         <span class="reader-percent">{percent}%</span>

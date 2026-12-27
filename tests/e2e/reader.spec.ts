@@ -180,7 +180,7 @@ test("reading a book: pages, chapters, contents, links, settings and the saved p
   // --- The place is kept: back in the library, reopening, a reload, and offline.
   const place = await position(page).textContent();
   await page.getByRole("link", { name: "Library" }).click();
-  await expect(page.getByRole("button", { name: /^Reader Test Book, by Test Author, \d+% read$/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Reader Test Book ?, by Test Author ?, \d+% read$/ })).toBeVisible();
   await page.getByRole("button", { name: /^Reader Test Book/ }).click();
   await expect(page.locator(".reader-title")).toHaveText("Chapter Two");
   await expect(position(page)).toHaveText(place!);

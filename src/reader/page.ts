@@ -172,15 +172,18 @@ body, body *:not(pre, code, kbd, samp, tt, pre *, code *) { font-family: ${style
   // -----------------------------------------------------------------------------------------------
   // Moving
 
+  /** Smooth page turns and scrolling, unless the reader has asked for less motion. */
+  const smooth = (): ScrollBehavior => (win.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
+
   function goToPage(target: number, animated = false) {
     page = Math.max(0, Math.min(target, pageCount - 1));
-    win.scrollTo({ left: page * win.innerWidth, top: 0, behavior: animated ? "smooth" : "auto" });
+    win.scrollTo({ left: page * win.innerWidth, top: 0, behavior: animated ? smooth() : "auto" });
   }
 
   function turn(delta: number) {
     if (!ready) return;
     if (!style.paginated) {
-      win.scrollBy({ top: delta * (win.innerHeight - 2 * topInset), behavior: "smooth" });
+      win.scrollBy({ top: delta * (win.innerHeight - 2 * topInset), behavior: smooth() });
       return;
     }
     const target = page + delta;

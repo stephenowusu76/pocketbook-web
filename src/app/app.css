@@ -12,7 +12,8 @@
   --accent: #2b4673;
   --accent-text: #ffffff;
   --accent-soft: rgba(43, 70, 115, 0.1);
-  --warm: #d9573b;
+  --warm: #b4441f; /* the icon's red, darkened to 5.5:1 on white for text */
+  --danger: #c62828;
   --search: rgba(118, 118, 128, 0.12);
   --radius: 12px;
   --gutter: 16px;
@@ -34,6 +35,7 @@
     --accent-text: #0f1a2c;
     --accent-soft: rgba(143, 176, 234, 0.14);
     --warm: #f08a6f;
+    --danger: #ff7b72;
     --search: rgba(118, 118, 128, 0.24);
   }
 }
@@ -410,6 +412,10 @@ body {
   transform: scale(0.97);
 }
 
+.book-card-cover {
+  display: block;
+}
+
 .book-title {
   margin-top: 4px;
   font-size: 0.85rem;
@@ -618,14 +624,14 @@ body {
 }
 
 .button-destructive {
-  background: #d12f2f;
+  background: #c62828;
   color: #fff;
 }
 
 .button-destructive-quiet {
   margin-right: auto;
   background: transparent;
-  color: #d12f2f;
+  color: var(--danger);
   padding-left: 0;
 }
 
@@ -1013,7 +1019,7 @@ body {
 
 .annotation-delete:hover,
 .annotation-delete:focus-visible {
-  color: #d12f2f;
+  color: var(--danger);
 }
 
 .search-panel .search input {
@@ -1319,4 +1325,15 @@ body {
   background: var(--bg);
   font: 0.85rem ui-monospace, monospace;
   overflow-wrap: anywhere;
+}
+
+/* Less motion when the system asks for it (Settings → Accessibility → Motion → Reduce Motion). */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

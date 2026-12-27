@@ -130,7 +130,8 @@ export class PDFView {
   /** Next or previous page (or pair of pages, when two are shown side by side). */
   turn(delta: number): void {
     if (this.layout === "scroll") {
-      this.root.scrollBy({ top: delta * this.root.clientHeight * 0.9, behavior: "smooth" });
+      const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      this.root.scrollBy({ top: delta * this.root.clientHeight * 0.9, behavior: reduce ? "auto" : "smooth" });
       return;
     }
     const step = this.columns;
@@ -347,7 +348,8 @@ export class PDFView {
     const element = doc.createElement("div");
     element.className = "pdf-page";
     element.dataset.page = String(page);
-    element.setAttribute("role", "img");
+    // A labelled group (not an image): it holds the page's text and its links.
+    element.setAttribute("role", "group");
     element.setAttribute("aria-label", `Page ${page + 1}`);
     const canvas = doc.createElement("canvas");
     const text = doc.createElement("div");

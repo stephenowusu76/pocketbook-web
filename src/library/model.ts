@@ -47,14 +47,6 @@ export function readingStatus(record: Pick<BookRecord, "progression" | "lastOpen
   return record.lastOpenedAt === undefined ? "new" : "reading";
 }
 
-/** "by Mary Shelley, 40% read", for VoiceOver. */
-export function accessibilitySummary(record: BookRecord): string {
-  const status = readingStatus(record);
-  const state = status === "finished" ? "finished" : status === "new" ? "new" : `${Math.round(record.progression * 100)}% read`;
-  if (record.format === "pdf") return record.authors.length ? `PDF, by ${authorLine(record)}, ${state}` : `PDF, ${state}`;
-  return `by ${authorLine(record)}, ${state}`;
-}
-
 // MARK: - Format
 
 /** Judged by the file's extension, or by its first bytes when the extension is something else. */

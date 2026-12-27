@@ -55,7 +55,7 @@ test("adding, finding, sorting and deleting books, online and offline", async ({
     .toBe(4);
   await expect(page.locator(".book-grid .pdf-badge")).toHaveCount(2);
   await expect(page.locator(".book-grid .status-new")).toHaveCount(4);
-  await expect(page.getByRole("button", { name: /^Alice's Adventures in Wonderland, by Lewis Carroll, new$/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Alice's Adventures in Wonderland ?, by Lewis Carroll ?, New$/ })).toBeVisible();
 
   // --- The same file again, a damaged EPUB and a file that isn't a book: nothing new is added.
   await addFiles(page, [
@@ -109,7 +109,7 @@ test("adding, finding, sorting and deleting books, online and offline", async ({
   ]);
 
   // --- Details (the ⋯ button), and deleting with a confirmation.
-  await expect(page.getByRole("button", { name: /^Secret, PDF, by A\. Writer, new$/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Secret ?, PDF ?, by A\. Writer ?, New$/ })).toBeVisible();
   await page.getByRole("button", { name: "Details for Secret" }).click();
   const details = page.getByRole("dialog", { name: "Secret" });
   await expect(details).toContainText("PDF");

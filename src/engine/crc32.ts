@@ -1,4 +1,5 @@
-// CRC-32 (IEEE 802.3), as ZIP uses it.
+// CRC-32 (IEEE 802.3), as ZIP uses it. Pass the previous result to continue a checksum over more
+// data: crc32(b, crc32(a)) === crc32(a + b).
 
 const table = (() => {
   const t = new Uint32Array(256);
@@ -10,8 +11,8 @@ const table = (() => {
   return t;
 })();
 
-export function crc32(data: Uint8Array): number {
-  let c = 0xffffffff;
+export function crc32(data: Uint8Array, previous = 0): number {
+  let c = (previous ^ 0xffffffff) >>> 0;
   for (let i = 0; i < data.length; i++) c = table[(c ^ data[i]) & 0xff] ^ (c >>> 8);
   return (c ^ 0xffffffff) >>> 0;
 }

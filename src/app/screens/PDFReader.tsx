@@ -340,7 +340,7 @@ function OpenPDFBook({
           />
         )}
         <div class="reader-footer-row">
-          <button type="button" class="reader-position pdf-page-button" id="reader-position" onClick={() => setPanel("page")}>
+          <button type="button" class="reader-position pdf-page-button" id="reader-position" aria-live="polite" onClick={() => setPanel("page")}>
             Page {shownPage + 1} of {pageCount}
           </button>
           <span class="reader-percent">{percent}%</span>
@@ -589,7 +589,7 @@ function PDFSettingsSheet({
         <button type="button" class="button button-secondary" aria-label="Zoom out" onClick={() => onZoom("out")}>
           −
         </button>
-        <button type="button" class="button button-secondary zoom-fit" aria-label="Zoom to fit" onClick={() => onZoom("fit")}>
+        <button type="button" class="button button-secondary zoom-fit" aria-label={`Zoom to fit, now ${Math.round(zoom * 100)}%`} onClick={() => onZoom("fit")}>
           {Math.round(zoom * 100)}%
         </button>
         <button type="button" class="button button-secondary" aria-label="Zoom in" onClick={() => onZoom("in")}>

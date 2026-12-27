@@ -12,7 +12,6 @@ import { readAll } from "../../src/engine/source";
 import { EPUBError } from "../../src/engine/errors";
 import { ImportProblem, Library, type Platform } from "../../src/library/library";
 import {
-  accessibilitySummary,
   authorLine,
   detectFormat,
   matchesSearch,
@@ -238,10 +237,6 @@ describe("records", () => {
     expect(readingStatus(record({}))).toBe("new");
     expect(readingStatus(record({ lastOpenedAt: 5, progression: 0.4 }))).toBe("reading");
     expect(readingStatus(record({ lastOpenedAt: 5, progression: 0.995 }))).toBe("finished");
-    expect(accessibilitySummary(record({ authors: ["Mary Shelley"], lastOpenedAt: 1, progression: 0.4 }))).toBe(
-      "by Mary Shelley, 40% read",
-    );
-    expect(accessibilitySummary(record({ format: "pdf" }))).toBe("PDF, new");
   });
 
   it("sorts the library naturally", () => {

@@ -1,4 +1,4 @@
-import { accessibilitySummary, authorLine, readingStatus, type BookRecord } from "../../library/model";
+import { authorLine, readingStatus, type BookRecord } from "../../library/model";
 import { useCoverURL } from "../covers";
 import { MoreIcon } from "./Icons";
 
@@ -15,27 +15,39 @@ export function BookCard({ record, onOpen, onDetails }: { record: BookRecord; on
   );
 }
 
+/** The card's name, for VoiceOver and Voice Control, is its visible text in order, with hidden
+ *  words between ("Alice's Adventures in Wonderland, by Lewis Carroll, 40% read"), so what
+ *  Voice Control users see is what they can say. */
 function BookCardButton({ record, onOpen }: { record: BookRecord; onOpen: () => void }) {
   const status = readingStatus(record);
   const percent = Math.round(record.progression * 100);
   return (
-    <button type="button" class="book-card" onClick={onOpen} aria-label={`${record.title}, ${accessibilitySummary(record)}`}>
-      <Cover record={record} />
-      <span class="book-title" aria-hidden="true">
-        {record.title}
+    <button type="button" class="book-card" onClick={onOpen}>
+      <span aria-hidden="true" class="book-card-cover">
+        <Cover record={record} />
       </span>
-      <span class="book-author" aria-hidden="true">
+      <span class="book-title">{record.title}</span>
+      {record.format === "pdf" && <span class="visually-hidden">, PDF</span>}
+      <span class="book-author">
+        <span class="visually-hidden">, by </span>
         {authorLine(record)}
       </span>
-      <span class="book-status" aria-hidden="true">
+      <span class="book-status">
+        <span class="visually-hidden">, </span>
         {status === "new" && <span class="status-new">New</span>}
-        {status === "finished" && <span class="status-finished">✓ Finished</span>}
+        {status === "finished" && (
+          <span class="status-finished">
+            <span aria-hidden="true">✓ </span>Finished
+          </span>
+        )}
         {status === "reading" && (
           <>
-            <span class="progress-track">
+            <span class="progress-track" aria-hidden="true">
               <span class="progress-fill" style={{ width: `${percent}%` }} />
             </span>
-            <span class="progress-percent">{percent}%</span>
+            <span class="progress-percent">
+              {percent}%<span class="visually-hidden"> read</span>
+            </span>
           </>
         )}
       </span>

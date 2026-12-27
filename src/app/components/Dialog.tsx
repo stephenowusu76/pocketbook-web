@@ -20,6 +20,15 @@ export function Dialog({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleID = labelledBy ?? "dialog-title";
+  // When the dialog goes, focus goes back to whatever opened it (it's removed, not closed, so the
+  // browser wouldn't do this itself).
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    return () => {
+      if (opener?.isConnected && opener !== document.body) requestAnimationFrame(() => opener.focus({ preventScroll: true }));
+    };
+  }, []);
+
   useEffect(() => {
     const dialog = ref.current!;
     if (!dialog.open) dialog.showModal();
