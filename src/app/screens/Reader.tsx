@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { Book } from "../../engine/book";
 import { EPUBError } from "../../engine/errors";
-import type { Location } from "../../engine/location";
 import type { BookRecord } from "../../library/model";
 import {
   bookmarksOnPage,
@@ -15,17 +14,19 @@ import { ReaderController, type ReaderState } from "../../reader/controller";
 import { createBookFrame } from "../../reader/frame";
 import { loadSettings, pageStyle, paletteFor, saveSettings, type ReaderSettings } from "../../reader/settings";
 import { BookSearcher } from "../../reader/search";
-import { deleteAnnotations, getAnnotations, getBook, getFile, putAnnotation, updateBookPosition } from "../../storage/db";
-import { BackIcon, BookmarkIcon, ChevronIcon, ContentsIcon, HighlighterIcon, SearchIcon, TextSizeIcon } from "../components/Icons";
-import { NavigatorSheet, SettingsSheet, type NavigatorTab, type SearchState } from "../components/ReaderPanels";
+import { deleteAnnotations, getAnnotations, getBook, getFile, putAnnotation } from "../../storage/db";
+import { BookmarkIcon, ChevronIcon, ContentsIcon, HighlighterIcon, SearchIcon, TextSizeIcon } from "../components/Icons";
+import { hostOf, PositionSaver, ReaderTopBar, useSystemDark } from "../components/ReaderShared";
+import { EPUBContents, NavigatorSheet, SettingsSheet, type NavigatorTab, type SearchState } from "../components/ReaderPanels";
 import { libraryStore } from "../libraryStore";
-import { routeHref } from "../router";
+import { PDFReader } from "./PDFReader";
 
 type Loaded = { record: BookRecord; book: Book };
 
-/** Reading an EPUB: the book's pages, contents, chapter navigation and reading settings. */
+/** Reading a book: an EPUB here, a PDF in PDFReader. Both share the theme and settings. */
 export function Reader({ id }: { id: string }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const [pdf, setPDF] = useState<BookRecord | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [settings, setSettings] = useState<ReaderSettings>(loadSettings);
   const systemDark = useSystemDark();
@@ -36,7 +37,7 @@ export function Reader({ id }: { id: string }) {
     void (async () => {
       const record = await getBook(id);
       if (!record) return live && setProblem("This book isn't in your library any more.");
-      if (record.format === "pdf") return live && setProblem("Reading PDFs arrives in a later update.");
+      if (record.format === "pdf") return live && setPDF(record);
       const file = await getFile(id);
       if (!file) return live && setProblem("This book's file is missing from this device.");
       try {
@@ -51,9 +52,16 @@ export function Reader({ id }: { id: string }) {
     };
   }, [id]);
 
+  const onSettings = (next: ReaderSettings) => {
+    setSettings(next);
+    saveSettings(next);
+  };
+
   return (
     <div class="reader" style={{ "--reader-bg": palette.background, "--reader-text": palette.text, "--reader-link": palette.link }}>
-      {loaded ? (
+      {pdf ? (
+        <PDFReader key={id} record={pdf} settings={settings} systemDark={systemDark} onSettings={onSettings} />
+      ) : loaded ? (
         <OpenBook
           key={id}
           loaded={loaded}
@@ -328,19 +336,23 @@ function OpenBook({
         <NavigatorSheet
           tab={panel}
           onTab={setPanel}
-          book={book}
-          current={state.location.spineIndex}
+          contents={
+            <EPUBContents
+              book={book}
+              current={state.location.spineIndex}
+              onChoose={(choice) => {
+                setPanel(null);
+                if ("href" in choice) controller.current?.goToHref(choice.href);
+                else controller.current?.go(choice.location);
+              }}
+            />
+          }
           bookmarks={bookmarks}
           highlights={highlights}
           search={search}
           chapterTitle={(i) => controller.current?.chapterTitle(i) ?? book.metadata.title}
           onQuery={(query) => setSearch((s) => ({ ...s, query }))}
           onSearch={() => void runSearch()}
-          onChoose={(choice) => {
-            setPanel(null);
-            if ("href" in choice) controller.current?.goToHref(choice.href);
-            else controller.current?.go(choice.location);
-          }}
           onGoToAnnotation={(annotation) => {
             setPanel(null);
             controller.current?.goToAnnotation(annotation);
@@ -355,19 +367,6 @@ function OpenBook({
       )}
       {panel === "settings" && <SettingsSheet settings={settings} onChange={onSettings} onClose={() => setPanel(null)} />}
     </>
-  );
-}
-
-function ReaderTopBar({ title, children }: { title: string; children?: preact.ComponentChildren }) {
-  return (
-    <header class="reader-top">
-      <a href={routeHref({ name: "library" })} class="reader-button reader-back" aria-label="Library">
-        <BackIcon />
-        <span>Library</span>
-      </a>
-      <h1 class="reader-title">{title}</h1>
-      <div class="reader-actions">{children}</div>
-    </header>
   );
 }
 
@@ -396,66 +395,3 @@ function positionText(state: ReaderState, chapterCount: number): string {
   return `Page ${state.page.index + 1} of ${state.page.count} · ${remaining}`;
 }
 
-/** Saves the reading position: deliberate jumps at once, page turns at most every half second,
- *  and anything unsaved when the page is hidden. (A save started as the page unloads isn't
- *  guaranteed to finish, hence not waiting on jumps.) */
-class PositionSaver {
-  private pending: { location: Location; progression: number } | null = null;
-  private timer: ReturnType<typeof setTimeout> | undefined;
-  private saving: Promise<unknown> = Promise.resolve();
-  private readonly openedAt = Date.now();
-  private readonly onHide = () => void this.flush();
-
-  constructor(private readonly id: string) {
-    addEventListener("pagehide", this.onHide);
-    document.addEventListener("visibilitychange", this.onHide);
-  }
-
-  save(location: Location, progression: number, immediate = false): void {
-    this.pending = { location, progression };
-    clearTimeout(this.timer);
-    if (immediate) void this.flush();
-    else this.timer = setTimeout(() => void this.flush(), 500);
-  }
-
-  /** Writes any unsaved position now. Resolves once everything is saved. */
-  flush(): Promise<unknown> {
-    clearTimeout(this.timer);
-    const pending = this.pending;
-    this.pending = null;
-    if (pending) {
-      this.saving = this.saving.then(() =>
-        updateBookPosition(this.id, { location: pending.location, progression: pending.progression, lastOpenedAt: this.openedAt }).catch(
-          (error) => console.error("couldn't save the reading position", error),
-        ),
-      );
-    }
-    return this.saving;
-  }
-
-  /** Stops listening (after the final flush). */
-  dispose(): void {
-    removeEventListener("pagehide", this.onHide);
-    document.removeEventListener("visibilitychange", this.onHide);
-  }
-}
-
-function hostOf(href: string): string {
-  try {
-    return new URL(href).host || href;
-  } catch {
-    return href;
-  }
-}
-
-function useSystemDark(): boolean {
-  const query = "(prefers-color-scheme: dark)";
-  const [dark, setDark] = useState(() => matchMedia(query).matches);
-  useEffect(() => {
-    const media = matchMedia(query);
-    const onChange = () => setDark(media.matches);
-    media.addEventListener("change", onChange);
-    return () => media.removeEventListener("change", onChange);
-  }, []);
-  return dark;
-}

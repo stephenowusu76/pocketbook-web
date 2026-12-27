@@ -12,8 +12,9 @@ export interface PasswordRequest {
   resolve: (answer: { password: string; remember: boolean } | null) => void;
 }
 
-/** Asks for a protected PDF's password, with "Remember on this device" (off by default). */
-export function PasswordDialog({ request }: { request: PasswordRequest }) {
+/** Asks for a protected PDF's password, with "Remember on this device" (off by default), to add it
+ *  to the library or to open it. */
+export function PasswordDialog({ request, action = "add" }: { request: PasswordRequest; action?: "add" | "open" }) {
   const [password, setPassword] = useState("");
   const [remember, setRemember] = useState(false);
   return (
@@ -28,7 +29,7 @@ export function PasswordDialog({ request }: { request: PasswordRequest }) {
         <p>
           {request.retry
             ? `That password didn't open “${request.name}”. Try again.`
-            : `“${request.name}” is protected. Enter its password to add it.`}
+            : `“${request.name}” is protected. Enter its password to ${action === "add" ? "add" : "open"} it.`}
         </p>
         <label class="field">
           <span class="visually-hidden">Password</span>
@@ -55,7 +56,7 @@ export function PasswordDialog({ request }: { request: PasswordRequest }) {
             Cancel
           </button>
           <button type="submit" class="button" disabled={!password}>
-            Add
+            {action === "add" ? "Add" : "Open"}
           </button>
         </div>
       </form>
@@ -156,16 +157,13 @@ export function BookDetails({ record, onDelete, onClose }: { record: BookRecord;
           </div>
         )}
       </dl>
-      {record.format === "pdf" && <p class="dialog-note">Reading PDFs arrives in a later update.</p>}
       <div class="dialog-actions">
         <button type="button" class="button button-destructive-quiet" onClick={() => setConfirming(true)}>
           Delete Book…
         </button>
-        {record.format === "epub" && (
-          <a class="button button-secondary" href={routeHref({ name: "read", id: record.id })}>
-            Read
-          </a>
-        )}
+        <a class="button button-secondary" href={routeHref({ name: "read", id: record.id })}>
+          Read
+        </a>
         {/* Focus starts here, never on the destructive button. */}
         <button type="button" class="button" onClick={onClose} autofocus>
           Done

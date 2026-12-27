@@ -8,6 +8,7 @@ import { join } from "node:path";
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Book } from "../../src/engine/book";
+import { readAll } from "../../src/engine/source";
 import { EPUBError } from "../../src/engine/errors";
 import { ImportProblem, Library, type Platform } from "../../src/library/library";
 import {
@@ -32,8 +33,8 @@ let thumbnails: { size: number; type: string }[] = [];
 const platform: Platform = {
   readPDF: (blob, password) =>
     readPDFInfo(
-      async (data, pw) => {
-        const task = pdfjs.getDocument({ data, password: pw, verbosity: 0 });
+      async (source, pw) => {
+        const task = pdfjs.getDocument({ data: await readAll(source), password: pw, verbosity: 0 });
         return { document: (await task.promise) as never, close: () => task.destroy() };
       },
       blob,
@@ -125,8 +126,8 @@ describe("importing PDFs", () => {
       ...platform,
       readPDF: (blob, password) =>
         readPDFInfo(
-          async (data, pw) => {
-            const task = pdfjs.getDocument({ data, password: pw, verbosity: 0 });
+          async (source, pw) => {
+            const task = pdfjs.getDocument({ data: await readAll(source), password: pw, verbosity: 0 });
             return { document: (await task.promise) as never, close: () => task.destroy() };
           },
           blob,

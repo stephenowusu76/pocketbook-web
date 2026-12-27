@@ -301,11 +301,44 @@ Differences from the Swift engine, by design:
   query kept; all of it after an offline reload, with search working offline; deleting from the
   list; deleting the book deleting its annotations; no outside requests.
 
-### Phase 6: PDF reader
-PDF.js reading by range from the stored chunks (`PDFDataRangeTransport`), pages or scroll, two pages
-side by side on wide screens, slider, Go to Page, outline or thumbnails, zoom, Dark Pages, bookmarks,
-highlights as page + character range, web links caught and shown, never opened. PDF.js's own text
-layer styles.
+### Phase 6: PDF reader ✅ (done 2026-12-27)
+
+- **Reading by range:** PDF.js asks for byte ranges (`PDFDataRangeTransport`) and they're read
+  from the stored 1 MB chunks, or from the picked file at import, so a PDF is never loaded into
+  memory whole (this also fixes phase 3's import, which read the whole file).
+- **The page view** (`src/pdf/view.ts`, the counterpart of `PDFKitView.swift`): a page at a time,
+  two side by side on wide, landscape screens (turning two at a time), or one long scroll that
+  draws only the pages near the screen and lets go of the rest. Pages are drawn at the screen's
+  pixel density, capped under iOS Safari's canvas limit. Fit, zoom in and out (panning when
+  zoomed), taps on the outer thirds and swipes on iPhone, keys and the wheel elsewhere.
+- **Text:** PDF.js's text layer (invisible, selectable text over each page, one span per text
+  item) is how selections become character ranges in a page's text (`src/pdf/model.ts`), and how
+  highlights and search marks are drawn, with the Custom Highlight API as in EPUBs.
+- **Everything the EPUB reader has, for PDFs:** bookmarks per page (titled "Page 9 · Section"),
+  highlights stored as the native `PDFAnchor` form (start page and character, end page and
+  character), search with the same matching (grouped by page), the navigator sheet. Its Contents
+  tab shows the outline, or page thumbnails (drawn as they scroll into view) when there's none.
+- **Getting around:** a page slider, "Page X of Y" opening **Go to Page**, the title showing the
+  outline section you're in. Links within the document go to their page; **web links** open a
+  dialog showing the address, with **Copy Link**, and are never followed.
+- **Dark Pages** (decision 1 of the native PDF work, in Aa): `invert(0.89) hue-rotate(180deg)` maps
+  white paper and black text exactly to the dark theme's background and text colours, as the
+  native colour matrix does; highlights and marks stay in their own colours on top.
+- **Passwords** (decision 4): a remembered password opens the PDF straight away; otherwise it's
+  asked for, with "Remember on this device", and a password that no longer works is asked again.
+- **Found and fixed:** saving the position only half a second after movement stopped meant steady
+  movement (a fast reader, or the tests) could put saving off until it was lost. The PDF reader now
+  saves deliberate moves at once, like the EPUB reader since phase 5, and every save happens within
+  1.5 s of the first unsaved change however busy things are.
+- **Tests:** ports of `PDFTests` (progress, highlight overlap) plus page text, anchors and sections;
+  a generated 12-page manual (`manual.pdf`: an outline, an internal link, a web link, "lighthouse"
+  on two pages); `tests/e2e/pdf-reader.spec.ts`: pages, the internal and web links, Go to Page, the
+  slider, the outline, a bookmark, search with the match marked, a highlight and its removal,
+  scroll mode and Dark Pages, the place kept offline; two pages on a wide screen; passwords on
+  opening (wrong, cancelled, remembered); thumbnails for a PDF without an outline.
+- **The intermittent WebKit click failures** (seen in phase 4, again here) were the Mac's display
+  going to sleep during long test runs: WebKit stops rendering, so its hit-testing goes stale.
+  With the display kept awake (`npm run e2e:mac`) the whole suite passes. Not an app bug.
 
 ### Phase 7: Backup, hardening, release
 Backup / Restore (a `.pocketbook` zip: library JSON plus book files, written with

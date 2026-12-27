@@ -464,7 +464,7 @@ async function pdf(checks: Checks, inputs: Inputs, area: HTMLElement): Promise<v
     await putFile(PDF_ID, inputs.pdf);
     const stored = await getFile(PDF_ID);
     if (!stored) return ["fail", "The PDF wasn't stored."];
-    opened = await openPDF((await readAll(stored)).slice());
+    opened = await openPDF(stored); // read by range from the stored chunks
     return ["pass", `${inputs.pdfName}: ${opened.document.numPages} page(s).`];
   });
   if (!opened) return;

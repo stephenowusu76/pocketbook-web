@@ -14,6 +14,10 @@ export interface ReaderSettings {
   fontScale: number;
   spacing: Spacing;
   margins: Margins;
+  /** PDFs: a page at a time, or one long scroll. */
+  pdfLayout: Layout;
+  /** PDFs: invert page colours when the theme is dark (photos invert too, so it's opt-in). */
+  invertPDFPages: boolean;
 }
 
 export const THEMES: { value: Theme; title: string }[] = [
@@ -62,6 +66,8 @@ export const DEFAULT_SETTINGS: ReaderSettings = {
   fontScale: 1,
   spacing: "normal",
   margins: "normal",
+  pdfLayout: "paged",
+  invertPDFPages: false,
 };
 
 /** Page colours. Light keeps the book's own text colours; sepia and dark override them so
@@ -145,6 +151,8 @@ export function parseSettings(value: unknown): ReaderSettings {
     fontScale: Math.min(FONT_SCALES[FONT_SCALES.length - 1], Math.max(FONT_SCALES[0], scale)),
     spacing: pick(SPACINGS, v.spacing, DEFAULT_SETTINGS.spacing),
     margins: pick(MARGINS, v.margins, DEFAULT_SETTINGS.margins),
+    pdfLayout: pick(LAYOUTS, v.pdfLayout, DEFAULT_SETTINGS.pdfLayout),
+    invertPDFPages: typeof v.invertPDFPages === "boolean" ? v.invertPDFPages : DEFAULT_SETTINGS.invertPDFPages,
   };
 }
 

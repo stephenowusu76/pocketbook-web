@@ -108,9 +108,9 @@ test("adding, finding, sorting and deleting books, online and offline", async ({
     "Secret",
   ]);
 
-  // --- Details (the ⋯ button; a PDF's card opens them too until PDFs can be read), and deleting
-  //     with a confirmation.
-  await page.getByRole("button", { name: /^Secret, PDF, by A\. Writer, new$/ }).click();
+  // --- Details (the ⋯ button), and deleting with a confirmation.
+  await expect(page.getByRole("button", { name: /^Secret, PDF, by A\. Writer, new$/ })).toBeVisible();
+  await page.getByRole("button", { name: "Details for Secret" }).click();
   const details = page.getByRole("dialog", { name: "Secret" });
   await expect(details).toContainText("PDF");
   await expect(details).toContainText("Remembered on this device");

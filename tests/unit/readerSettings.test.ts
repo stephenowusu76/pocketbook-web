@@ -25,6 +25,11 @@ describe("reader settings", () => {
     expect(settings.fontScale).toBe(2.5); // clamped to the largest size
     expect(parseSettings(null)).toEqual(DEFAULT_SETTINGS);
     expect(parseSettings({ fontScale: NaN }).fontScale).toBe(1);
+    // Settings saved before PDF support still load, with the PDF defaults.
+    const old = parseSettings({ theme: "sepia", layout: "scroll" });
+    expect(old.pdfLayout).toBe("paged");
+    expect(old.invertPDFPages).toBe(false);
+    expect(parseSettings({ pdfLayout: "scroll", invertPDFPages: true })).toMatchObject({ pdfLayout: "scroll", invertPDFPages: true });
   });
 
   it("steps the text size through the scale", () => {

@@ -22,17 +22,24 @@ function write(name, bytes) {
 }
 
 /**
- * A minimal PDF. Objects: 1 catalog, 2 pages, 3.. page objects, then font, contents, link, info,
- * and (with a password) the encryption dictionary.
+ * A minimal PDF. Objects: 1 catalog, 2 pages, then page objects, the font, page contents, link
+ * annotations, the outline, the info dictionary and (with a password) the encryption dictionary.
+ *
+ * - `links`: [{ page, rect, uri }] for a web link, or [{ page, rect, dest }] for a link to a page.
+ *   (`link` is the same, for one.)
+ * - `outline`: [{ title, page }], one level.
  */
-function makePDF({ title, author, pages, link, password }) {
+function makePDF({ title, author, pages, link, links = link ? [link] : [], outline = [], password }) {
   const pageCount = pages.length;
-  const firstPage = 3;
-  const font = firstPage + pageCount;
-  const firstContent = font + 1;
-  const linkObj = firstContent + pageCount;
-  const info = linkObj + (link ? 1 : 0);
-  const encryptObj = info + 1;
+  let next = 3;
+  const pageObj = pages.map(() => next++);
+  const font = next++;
+  const contentObj = pages.map(() => next++);
+  const linkObj = links.map(() => next++);
+  const outlineRoot = outline.length ? next++ : null;
+  const outlineObj = outline.map(() => next++);
+  const info = next++;
+  const encryptObj = password ? next++ : null;
   const id = createHash("md5").update(`${title}${author ?? ""}${pageCount}`).digest();
   const security = password ? standardSecurity(password, id) : null;
 
@@ -46,24 +53,32 @@ function makePDF({ title, author, pages, link, password }) {
     const body = security ? security.encrypt(objNum, bytes) : bytes;
     return Buffer.concat([Buffer.from(`<< /Length ${body.length} >>\nstream\n`, "latin1"), body, Buffer.from("\nendstream", "latin1")]);
   };
+  const destination = (page) => `[${pageObj[page]} 0 R /Fit]`;
 
   const objects = new Map();
-  objects.set(1, "<< /Type /Catalog /Pages 2 0 R >>");
-  objects.set(2, `<< /Type /Pages /Kids [${pages.map((_, i) => `${firstPage + i} 0 R`).join(" ")}] /Count ${pageCount} >>`);
+  objects.set(1, `<< /Type /Catalog /Pages 2 0 R${outlineRoot ? ` /Outlines ${outlineRoot} 0 R /PageMode /UseOutlines` : ""} >>`);
+  objects.set(2, `<< /Type /Pages /Kids [${pageObj.map((n) => `${n} 0 R`).join(" ")}] /Count ${pageCount} >>`);
   pages.forEach((lines, i) => {
-    const annots = link && link.page === i ? ` /Annots [${linkObj} 0 R]` : "";
+    const mine = links.map((l, j) => (l.page === i ? `${linkObj[j]} 0 R` : null)).filter(Boolean);
+    const annots = mine.length ? ` /Annots [${mine.join(" ")}]` : "";
     objects.set(
-      firstPage + i,
-      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 ${font} 0 R >> >> /Contents ${firstContent + i} 0 R${annots} >>`,
+      pageObj[i],
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 ${font} 0 R >> >> /Contents ${contentObj[i]} 0 R${annots} >>`,
     );
-    objects.set(firstContent + i, stream(firstContent + i, lines.join("\n")));
+    objects.set(contentObj[i], stream(contentObj[i], lines.join("\n")));
   });
   objects.set(font, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
-  if (link) {
-    objects.set(
-      linkObj,
-      `<< /Type /Annot /Subtype /Link /Rect [${link.rect.join(" ")}] /Border [0 0 0] /A << /S /URI /URI ${str(linkObj, link.uri)} >> >>`,
-    );
+  links.forEach((l, j) => {
+    const action = l.uri !== undefined ? `/A << /S /URI /URI ${str(linkObj[j], l.uri)} >>` : `/Dest ${destination(l.dest)}`;
+    objects.set(linkObj[j], `<< /Type /Annot /Subtype /Link /Rect [${l.rect.join(" ")}] /Border [0 0 0] ${action} >>`);
+  });
+  if (outlineRoot) {
+    objects.set(outlineRoot, `<< /Type /Outlines /First ${outlineObj[0]} 0 R /Last ${outlineObj[outline.length - 1]} 0 R /Count ${outline.length} >>`);
+    outline.forEach((entry, k) => {
+      const prev = k > 0 ? ` /Prev ${outlineObj[k - 1]} 0 R` : "";
+      const nextItem = k < outline.length - 1 ? ` /Next ${outlineObj[k + 1]} 0 R` : "";
+      objects.set(outlineObj[k], `<< /Title ${str(outlineObj[k], entry.title)} /Parent ${outlineRoot} 0 R${prev}${nextItem} /Dest ${destination(entry.page)} >>`);
+    });
   }
   objects.set(info, `<< /Title ${str(info, title)}${author ? ` /Author ${str(info, author)}` : ""} >>`);
   if (security) objects.set(encryptObj, security.dictionary);
@@ -71,7 +86,7 @@ function makePDF({ title, author, pages, link, password }) {
   const parts = [Buffer.from("%PDF-1.4\n%\xE2\xE3\xCF\xD3\n", "latin1")];
   let size = parts[0].length;
   const offsets = [];
-  const count = Math.max(...objects.keys());
+  const count = next - 1;
   for (let n = 1; n <= count; n++) {
     offsets[n] = size;
     const body = objects.get(n);
@@ -165,6 +180,41 @@ write(
     pages: [
       ["0.17 0.27 0.45 rg 72 560 300 120 re f", "BT /F1 24 Tf 0 0 0 rg 72 720 Td (Secret page one) Tj ET"],
       ["BT /F1 24 Tf 72 720 Td (Secret page two) Tj ET"],
+    ],
+  }),
+);
+
+// A 12-page manual: an outline of three sections, a link from page 1 to page 8, a web link, and
+// "lighthouse" on pages 3 and 9 (for search).
+const SECTIONS = ["Getting Started", "Everyday Use", "Looking After It"];
+const manualPages = Array.from({ length: 12 }, (_, i) => {
+  const section = SECTIONS[Math.min(2, Math.floor(i / 4))];
+  const lines = [
+    `BT /F1 22 Tf 72 720 Td (${section}) Tj ET`,
+    `BT /F1 14 Tf 72 690 Td (Manual page ${i + 1} of 12.) Tj ET`,
+    ...Array.from({ length: 14 }, (_, j) => `BT /F1 12 Tf 72 ${650 - j * 22} Td (Line ${j + 1} of page ${i + 1}: the quick brown fox jumps over the lazy dog.) Tj ET`),
+  ];
+  if (i === 2 || i === 8) lines.push("BT /F1 12 Tf 72 300 Td (A lighthouse keeps ships away from the rocks.) Tj ET");
+  if (i === 0) {
+    lines.push("BT /F1 12 Tf 0 0 0.8 rg 72 260 Td (See page 8 for the care instructions.) Tj ET");
+    lines.push("BT /F1 12 Tf 0 0 0.8 rg 72 230 Td (Visit the makers on the web.) Tj ET");
+  }
+  return lines;
+});
+write(
+  "manual.pdf",
+  makePDF({
+    title: "The PocketBook Manual",
+    author: "PocketBook tests",
+    pages: manualPages,
+    links: [
+      { page: 0, rect: [72, 255, 300, 272], dest: 7 },
+      { page: 0, rect: [72, 225, 260, 242], uri: "https://example.invalid/makers" },
+    ],
+    outline: [
+      { title: "Getting Started", page: 0 },
+      { title: "Everyday Use", page: 4 },
+      { title: "Looking After It", page: 8 },
     ],
   }),
 );

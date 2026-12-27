@@ -1,3 +1,4 @@
+import type { ComponentChildren } from "preact";
 import type { Book } from "../../engine/book";
 import type { SearchResult } from "../../engine/search";
 import type { Annotation } from "../../reader/annotations";
@@ -46,15 +47,13 @@ export interface SearchState {
 export function NavigatorSheet({
   tab,
   onTab,
-  book,
-  current,
+  contents,
   bookmarks,
   highlights,
   search,
   chapterTitle,
   onQuery,
   onSearch,
-  onChoose,
   onGoToAnnotation,
   onDeleteAnnotation,
   onGoToResult,
@@ -62,21 +61,20 @@ export function NavigatorSheet({
 }: {
   tab: NavigatorTab;
   onTab: (tab: NavigatorTab) => void;
-  book: Book;
-  current: number;
+  /** The Contents tab: an EPUB's table of contents, or a PDF's outline or pages. */
+  contents: ComponentChildren;
   bookmarks: readonly Annotation[];
   highlights: readonly Annotation[];
   search: SearchState;
+  /** Heading for a group of search results: a chapter title, or "Page 3 · Section". */
   chapterTitle: (spineIndex: number) => string;
   onQuery: (query: string) => void;
   onSearch: () => void;
-  onChoose: (choice: ContentsChoice) => void;
   onGoToAnnotation: (annotation: Annotation) => void;
   onDeleteAnnotation: (annotation: Annotation) => void;
   onGoToResult: (result: SearchResult) => void;
   onClose: () => void;
 }) {
-  const currentPath = book.spine[current]?.path;
   const title = TABS.find((t) => t.tab === tab)!.label;
   return (
     <Dialog title={title} onClose={onClose} class="sheet navigator-sheet">
@@ -96,25 +94,7 @@ export function NavigatorSheet({
         ))}
       </div>
       <div class="navigator-panel" role="tabpanel" id="navigator-panel" aria-labelledby={`tab-${tab}`}>
-        {tab === "contents" &&
-          (book.toc.length ? (
-            <TOCList entries={book.toc} currentPath={currentPath} onChoose={onChoose} />
-          ) : (
-            <ol class="toc">
-              {book.spine.map((item, index) => (
-                <li key={item.path}>
-                  <button
-                    type="button"
-                    class="toc-entry"
-                    aria-current={index === current ? "location" : undefined}
-                    onClick={() => onChoose({ location: makeLocation(index) })}
-                  >
-                    Section {index + 1}
-                  </button>
-                </li>
-              ))}
-            </ol>
-          ))}
+        {tab === "contents" && contents}
         {tab === "bookmarks" && (
           <AnnotationList
             items={bookmarks}
@@ -141,6 +121,29 @@ export function NavigatorSheet({
         </button>
       </div>
     </Dialog>
+  );
+}
+
+/** An EPUB's table of contents (nested), or its reading order if it has none. */
+export function EPUBContents({ book, current, onChoose }: { book: Book; current: number; onChoose: (choice: ContentsChoice) => void }) {
+  const currentPath = book.spine[current]?.path;
+  return book.toc.length ? (
+    <TOCList entries={book.toc} currentPath={currentPath} onChoose={onChoose} />
+  ) : (
+    <ol class="toc">
+      {book.spine.map((item, index) => (
+        <li key={item.path}>
+          <button
+            type="button"
+            class="toc-entry"
+            aria-current={index === current ? "location" : undefined}
+            onClick={() => onChoose({ location: makeLocation(index) })}
+          >
+            Section {index + 1}
+          </button>
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -199,6 +202,7 @@ function SearchPanel({
   onGo,
 }: {
   search: SearchState;
+  /** Heading for a group of search results: a chapter title, or "Page 3 · Section". */
   chapterTitle: (spineIndex: number) => string;
   onQuery: (query: string) => void;
   onSearch: () => void;

@@ -12,7 +12,7 @@ const COVER_SIZE = 600;
 export const browserPlatform: Platform = {
   async readPDF(file, password) {
     const { openPDF } = await import("../pdf/pdfjs");
-    return readPDFInfo((data, pw) => openPDF(data, pw), file, password, renderPDFCover);
+    return readPDFInfo((source, pw) => openPDF(source, pw), file, password, renderPDFCover);
   },
   makeThumbnail,
 };

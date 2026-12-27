@@ -139,9 +139,7 @@ export function Library() {
               <BookCard
                 record={record}
                 onOpen={() => {
-                  // PDFs open in the reader from phase 6; until then, their details.
-                  if (record.format === "epub") location.hash = routeHref({ name: "read", id: record.id });
-                  else setDetails(record);
+                  location.hash = routeHref({ name: "read", id: record.id });
                 }}
                 onDetails={() => setDetails(record)}
               />

@@ -3,6 +3,7 @@
 // of opening a document and no cover renderer.
 
 import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
+import { blobSource, type ByteSource } from "../engine/source";
 import type { StoredCover } from "../storage/db";
 import { ImportProblem, type PDFInfo } from "./library";
 
@@ -12,15 +13,15 @@ export interface OpenedPDF {
 }
 
 export async function readPDFInfo(
-  open: (data: Uint8Array, password?: string) => Promise<OpenedPDF>,
+  open: (source: ByteSource, password?: string) => Promise<OpenedPDF>,
   file: Blob,
   password: string | undefined,
   renderCover?: (page: PDFPageProxy) => Promise<StoredCover | null>,
 ): Promise<PDFInfo> {
-  const data = new Uint8Array(await file.arrayBuffer());
   let opened: OpenedPDF;
   try {
-    opened = await open(data, password || undefined);
+    // Read by range: the file isn't loaded into memory whole.
+    opened = await open(blobSource(file), password || undefined);
   } catch (error) {
     const e = error as { name?: string; code?: number };
     if (e?.name === "PasswordException") throw new ImportProblem(e.code === 2 ? "wrongPassword" : "needsPassword");

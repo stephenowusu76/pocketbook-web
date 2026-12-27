@@ -1,0 +1,166 @@
+/* The PDF page view (view.ts). The text layer rules are adapted from PDF.js's pdf_viewer.css
+   (Apache License 2.0, Mozilla Foundation): invisible, selectable text laid over each page's
+   drawing, one span per text item. */
+
+.pdf-view {
+  position: absolute;
+  inset: 0;
+  outline: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.pdf-view.pdf-paged {
+  overflow: hidden;
+}
+
+/* Zoomed in past the page's fit: pan around it. */
+.pdf-view.pdf-paged.pdf-zoomed {
+  overflow: auto;
+}
+
+.pdf-view.pdf-scroll {
+  overflow-y: auto;
+  overflow-x: auto;
+}
+
+.pdf-track {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 16px;
+  min-height: 100%;
+  padding: 16px;
+  box-sizing: border-box;
+}
+
+.pdf-zoomed .pdf-track {
+  justify-content: flex-start;
+  align-items: flex-start;
+  width: max-content;
+  min-width: 100%;
+}
+
+.pdf-scroll .pdf-track {
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 12px;
+  width: max-content;
+  min-width: 100%;
+  padding: 12px;
+}
+
+.pdf-page {
+  position: relative;
+  flex: none;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18), 0 4px 14px rgba(0, 0, 0, 0.12);
+}
+
+.pdf-page canvas {
+  display: block;
+}
+
+/* Dark Pages: white paper → the dark theme's background (#1C1C1E), black → its text (#E3E3E6).
+   invert(0.89) maps 1 → 0.11 and 0 → 0.89; hue-rotate keeps colours roughly their own hue. */
+.pdf-inverted .pdf-page {
+  background: #1c1c1e;
+}
+
+.pdf-inverted .pdf-page canvas {
+  filter: invert(0.89) hue-rotate(180deg);
+}
+
+/* Links: invisible buttons over the page (they're found and handled by the app). */
+.pdf-links {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.pdf-link {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  pointer-events: auto;
+  cursor: pointer;
+  z-index: 2;
+}
+
+.pdf-link:focus-visible {
+  outline: 2px solid #0a5fc8;
+}
+
+/* The text layer. */
+.textLayer {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  opacity: 1;
+  line-height: 1;
+  text-align: initial;
+  letter-spacing: normal;
+  word-spacing: normal;
+  -webkit-text-size-adjust: none;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  caret-color: CanvasText;
+  z-index: 1;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+}
+
+.textLayer span,
+.textLayer br {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.textLayer > :not(.markedContent),
+.textLayer .markedContent span:not(.markedContent) {
+  z-index: 1;
+  --font-height: 0;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  --scale-x: 1;
+  --rotate: 0deg;
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+
+.textLayer .markedContent {
+  display: contents;
+}
+
+.textLayer ::selection {
+  background: rgba(10, 95, 200, 0.28);
+  color: transparent;
+}
+
+.textLayer br::selection {
+  background: transparent;
+}
+
+.textLayer .endOfContent {
+  display: block;
+  position: absolute;
+  inset: 100% 0 0;
+  z-index: 0;
+  cursor: default;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* Highlights and the search match: the same colours as in EPUBs. */
+::highlight(pdf-highlight) {
+  background-color: rgba(255, 204, 0, 0.42);
+}
+
+::highlight(pdf-search) {
+  background-color: rgba(255, 140, 0, 0.55);
+}
