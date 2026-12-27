@@ -10,17 +10,8 @@
 // - Doesn't support ZIP64, multi-disk archives or ZIP encryption.
 
 import { crc32 } from "./crc32";
+import { EPUBError } from "./errors";
 import { rangeStream, toSource, type ByteSource } from "./source";
-
-export class ZipError extends Error {
-  constructor(
-    readonly kind: "notAZip" | "unsupported" | "corrupt" | "missingEntry" | "encrypted" | "tooLarge",
-    message: string,
-  ) {
-    super(message);
-    this.name = "ZipError";
-  }
-}
 
 export interface ZipEntry {
   readonly path: string;
@@ -72,7 +63,7 @@ export class ZipArchive {
   /** Decompressed contents of the file at `path`. */
   async read(path: string): Promise<Uint8Array> {
     const entry = this.entry(path);
-    if (!entry) throw new ZipError("missingEntry", `no file at ${path}`);
+    if (!entry) throw new EPUBError("missingEntry", path);
     return this.readEntry(entry);
   }
 
@@ -82,9 +73,9 @@ export class ZipArchive {
 
   /** Decompressed contents of `entry`, verified against its size and CRC-32. */
   async readEntry(entry: ZipEntry): Promise<Uint8Array> {
-    if (entry.flags & 0x1) throw new ZipError("encrypted", `${entry.path} is encrypted`);
+    if (entry.flags & 0x1) throw new EPUBError("encryptedEntry", entry.path);
     if (entry.uncompressedSize > this.limits.maxEntrySize) {
-      throw new ZipError("tooLarge", `${entry.path} is ${entry.uncompressedSize} bytes`);
+      throw new EPUBError("entryTooLarge", `${entry.path}, ${entry.uncompressedSize} bytes`);
     }
 
     const [start, end] = await this.compressedRange(entry);
@@ -97,14 +88,14 @@ export class ZipArchive {
         output = await inflate(this.source, start, end, entry.uncompressedSize, entry.path);
         break;
       default:
-        throw new ZipError("unsupported", `compression method ${entry.compressionMethod} in ${entry.path}`);
+        throw new EPUBError("unsupportedArchive", `compression method ${entry.compressionMethod} in ${entry.path}`);
     }
 
     if (output.length !== entry.uncompressedSize) {
-      throw new ZipError("corrupt", `size mismatch in ${entry.path}`);
+      throw new EPUBError("corruptArchive", `size mismatch in ${entry.path}`);
     }
     if (crc32(output) !== entry.crc32) {
-      throw new ZipError("corrupt", `checksum mismatch in ${entry.path}`);
+      throw new EPUBError("corruptArchive", `checksum mismatch in ${entry.path}`);
     }
     return output;
   }
@@ -114,17 +105,17 @@ export class ZipArchive {
     const at = entry.localHeaderOffset;
     const header = await this.source.read(at, at + 30);
     if (header.length < 30 || le32(header, 0) !== 0x04034b50) {
-      throw new ZipError("corrupt", `bad local header for ${entry.path}`);
+      throw new EPUBError("corruptArchive", `bad local header for ${entry.path}`);
     }
     const start = at + 30 + le16(header, 26) + le16(header, 28);
     const end = start + entry.compressedSize;
-    if (end > this.source.size) throw new ZipError("corrupt", `truncated data for ${entry.path}`);
+    if (end > this.source.size) throw new EPUBError("corruptArchive", `truncated data for ${entry.path}`);
     return [start, end];
   }
 }
 
 async function readCentralDirectory(source: ByteSource, limits: ZipLimits): Promise<ZipEntry[]> {
-  if (source.size < EOCD_SIZE) throw new ZipError("notAZip", "file is too small to be a ZIP");
+  if (source.size < EOCD_SIZE) throw new EPUBError("notAZip");
 
   // The end-of-central-directory record is in the last 22 bytes, plus up to 64 KB of comment.
   const tailStart = Math.max(0, source.size - EOCD_SIZE - MAX_COMMENT);
@@ -136,7 +127,7 @@ async function readCentralDirectory(source: ByteSource, limits: ZipLimits): Prom
       break;
     }
   }
-  if (eocd < 0) throw new ZipError("notAZip", "no end of central directory");
+  if (eocd < 0) throw new EPUBError("notAZip");
 
   const diskNumber = le16(tail, eocd + 4);
   const cdDisk = le16(tail, eocd + 6);
@@ -146,28 +137,28 @@ async function readCentralDirectory(source: ByteSource, limits: ZipLimits): Prom
   const cdOffset = le32(tail, eocd + 16);
 
   if (totalEntries === 0xffff || cdSize === 0xffffffff || cdOffset === 0xffffffff) {
-    throw new ZipError("unsupported", "ZIP64");
+    throw new EPUBError("unsupportedArchive", "ZIP64");
   }
   if (diskNumber !== 0 || cdDisk !== 0 || entriesOnDisk !== totalEntries) {
-    throw new ZipError("unsupported", "multi-disk archive");
+    throw new EPUBError("unsupportedArchive", "multi-disk archive");
   }
   if (totalEntries > limits.maxEntryCount) {
-    throw new ZipError("unsupported", `too many files (${totalEntries})`);
+    throw new EPUBError("unsupportedArchive", `too many files (${totalEntries})`);
   }
   const eocdOffset = tailStart + eocd;
-  if (cdOffset + cdSize > eocdOffset) throw new ZipError("corrupt", "central directory out of bounds");
+  if (cdOffset + cdSize > eocdOffset) throw new EPUBError("corruptArchive", "central directory out of bounds");
 
   const cd = await source.read(cdOffset, cdOffset + cdSize);
   const entries: ZipEntry[] = [];
   let p = 0;
   for (let n = 0; n < totalEntries; n++) {
     if (p + 46 > cd.length || le32(cd, p) !== 0x02014b50) {
-      throw new ZipError("corrupt", "bad central directory entry");
+      throw new EPUBError("corruptArchive", "bad central directory entry");
     }
     const flags = le16(cd, p + 8);
     const nameLength = le16(cd, p + 28);
     const nameEnd = p + 46 + nameLength;
-    if (nameEnd > cd.length) throw new ZipError("corrupt", "bad file name");
+    if (nameEnd > cd.length) throw new EPUBError("corruptArchive", "bad file name");
     entries.push({
       path: decodeName(cd.subarray(p + 46, nameEnd)),
       flags,
@@ -188,7 +179,7 @@ async function readCentralDirectory(source: ByteSource, limits: ZipLimits): Prom
  */
 async function inflate(source: ByteSource, start: number, end: number, expectedSize: number, path: string): Promise<Uint8Array> {
   if (expectedSize === 0) return new Uint8Array(0);
-  if (end <= start) throw new ZipError("corrupt", `empty data for ${path}`);
+  if (end <= start) throw new EPUBError("corruptArchive", `empty data for ${path}`);
 
   const output = new Uint8Array(expectedSize);
   let written = 0;
@@ -198,17 +189,17 @@ async function inflate(source: ByteSource, start: number, end: number, expectedS
       const { done, value } = await reader.read();
       if (done) break;
       if (written + value.length > expectedSize) {
-        throw new ZipError("corrupt", `${path} is larger than its header says`);
+        throw new EPUBError("corruptArchive", `${path} is larger than its header says`);
       }
       output.set(value, written);
       written += value.length;
     }
   } catch (error) {
     reader.cancel().catch(() => {});
-    if (error instanceof ZipError) throw error;
-    throw new ZipError("corrupt", `could not decompress ${path}`);
+    if (error instanceof EPUBError) throw error;
+    throw new EPUBError("corruptArchive", `could not decompress ${path}`);
   }
-  if (written !== expectedSize) throw new ZipError("corrupt", `could not decompress ${path}`);
+  if (written !== expectedSize) throw new EPUBError("corruptArchive", `could not decompress ${path}`);
   return output;
 }
 

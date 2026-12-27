@@ -8,6 +8,8 @@
 // CSP and the iframe sandbox are the main defence; this is belt and braces. The markup is only
 // re-encoded if something was removed, so ordinary chapters are served byte for byte.
 
+import { decodeMarkup } from "./text";
+
 const TAG = /<(meta|link)\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi;
 const HINT_RELS = new Set(["dns-prefetch", "preconnect", "prefetch", "prerender", "preload", "modulepreload"]);
 
@@ -19,7 +21,7 @@ export interface Sanitized {
 }
 
 export function sanitizeMarkup(bytes: Uint8Array): Sanitized {
-  const text = decode(bytes);
+  const text = decodeMarkup(bytes);
   if (text === null) return { bytes, removed: 0 };
 
   let removed = 0;
@@ -44,21 +46,4 @@ function isNetworkHint(tag: string): boolean {
 function attribute(tag: string, name: string): string | undefined {
   const match = new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'>/]+))`, "i").exec(tag);
   return match ? (match[1] ?? match[2] ?? match[3]) : undefined;
-}
-
-/** Text of the page, honouring a BOM or an XML encoding declaration. Null if it can't be read. */
-function decode(bytes: Uint8Array): string | null {
-  let label = "utf-8";
-  if (bytes[0] === 0xfe && bytes[1] === 0xff) label = "utf-16be";
-  else if (bytes[0] === 0xff && bytes[1] === 0xfe) label = "utf-16le";
-  else {
-    const head = new TextDecoder("latin1").decode(bytes.subarray(0, 200));
-    const declared = /^\s*<\?xml[^>]*\bencoding\s*=\s*["']([^"']+)["']/i.exec(head)?.[1];
-    if (declared) label = declared;
-  }
-  try {
-    return new TextDecoder(label).decode(bytes);
-  } catch {
-    return null;
-  }
 }

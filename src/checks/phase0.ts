@@ -2,7 +2,8 @@
 // See PLAN.md §Phase 0 for what each check is for and what to do if one fails.
 
 import { bookFileURL, BOOK_PATH } from "../engine/bookServer";
-import { ZipArchive } from "../engine/zip";
+import { Book } from "../engine/book";
+import { flattenTOC } from "../engine/model";
 import { loadPDFJS, openPDF, type OpenPDF } from "../pdf/pdfjs";
 import { createBookFrame, guardLinks, loadInFrame } from "../reader/frame";
 import { readAll } from "../engine/source";
@@ -113,7 +114,6 @@ async function environment(checks: Checks): Promise<string | null> {
     probe("IndexedDB", () => indexedDB);
     probe("CSS Custom Highlight API", () => CSS.highlights && typeof Highlight === "function");
     probe("module Workers", () => typeof Worker === "function");
-    probe("DOMParser", () => new DOMParser());
     return missing.length ? ["fail", `Missing: ${missing.join(", ")}`] : ["pass", "All present."];
   });
 
@@ -155,37 +155,32 @@ async function storage(checks: Checks, inputs: Inputs): Promise<void> {
 // MARK: - EPUB
 
 async function epub(checks: Checks, inputs: Inputs, area: HTMLElement, scope: string): Promise<HTMLIFrameElement | null> {
-  let chapter: { path: string; textLength: number } | null = null;
+  type Chapter = { path: string; textLength: number; spineIndex: number; text: string };
+  let chapter: Chapter | null = null;
 
-  await checks.run("parse", EPUB, "Find a chapter (ZIP reader + DOMParser)", async () => {
-    const archive = await ZipArchive.open(inputs.epub);
-    const opfPath = findRootfile(await archive.readText("META-INF/container.xml"));
-    const opf = parseXML(await archive.readText(opfPath));
-    const manifest = new Map<string, string>();
-    const navigation = new Set<string>();
-    for (const item of opf.getElementsByTagNameNS("*", "item")) {
-      const id = item.getAttribute("id") ?? "";
-      manifest.set(id, resolvePath(opfPath, item.getAttribute("href") ?? ""));
-      if ((item.getAttribute("properties") ?? "").split(/\s+/).includes("nav")) navigation.add(id);
-    }
-    // Skip the table of contents and non-linear items: a real chapter is a better test.
-    const spine = [...opf.getElementsByTagNameNS("*", "itemref")]
-      .filter((ref) => !navigation.has(ref.getAttribute("idref") ?? "") && ref.getAttribute("linear") !== "no")
-      .map((ref) => manifest.get(ref.getAttribute("idref") ?? ""));
-    for (const path of spine.slice(0, 20)) {
-      if (!path || !archive.has(path)) continue;
-      const doc = parseXML(await archive.readText(path), "application/xhtml+xml");
-      const textLength = (doc.body?.textContent ?? doc.documentElement.textContent ?? "").trim().length;
-      if (textLength > 1500) {
-        chapter = { path, textLength };
+  let book: Book | null = null;
+  await checks.run("parse", EPUB, "Open the book and find a chapter (engine)", async () => {
+    const started = performance.now();
+    book = await Book.open(inputs.epub);
+    const opened = performance.now() - started;
+    // A real chapter is a better test than the table of contents or a non-linear page.
+    for (const [index, item] of book.spine.entries()) {
+      if (index >= 20) break;
+      if (!item.isLinear || book.manifestItem(item.path)?.properties.has("nav")) continue;
+      const text = await book.bodyText(index).catch(() => "");
+      if (text.trim().length > 1500) {
+        chapter = { path: item.path, textLength: text.trim().length, spineIndex: index, text };
         break;
       }
     }
-    if (!chapter) return ["fail", "No chapter with text in the first 20 spine items."];
-    return ["pass", `${archive.entries.length} files, ${spine.length} in the spine; using ${chapter.path}.`];
+    const { title, authors } = book.metadata;
+    const about = `"${title}" by ${authors.join(", ") || "unknown"}: ${book.spine.length} in the spine, ${flattenTOC(book.toc).length} TOC entries, cover ${book.coverPath ? "yes" : "no"}; opened in ${Math.round(opened)} ms`;
+    if (!chapter) return ["fail", `${about}. No chapter with text in the first 20 spine items.`];
+    return ["pass", `${about}; using ${(chapter as { path: string }).path}.`];
   });
-  if (!chapter) return null;
-  const { path, textLength } = chapter as { path: string; textLength: number };
+  if (!chapter || !book) return null;
+  const { path, textLength, spineIndex, text: engineText } = chapter as Chapter;
+  const opened = book as Book;
   const url = bookFileURL(scope, SAMPLE_ID, path);
   const bookBase = new URL(`${BOOK_PATH}${SAMPLE_ID}/`, scope).href;
 
@@ -216,6 +211,31 @@ async function epub(checks: Checks, inputs: Inputs, area: HTMLElement, scope: st
   const page = doc as Document;
   const win = frame.contentWindow as (Window & typeof globalThis) | null;
   if (!win) return frame;
+
+  // Search offsets point into the engine's body text; the reader finds them in the page's
+  // document.body.textContent. They must be the same text.
+  await checks.run("text-parity", EPUB, "The engine's text matches the browser's", () => {
+    const shown = page.body?.textContent ?? "";
+    if (shown === engineText) return ["pass", `Identical: ${shown.length} UTF-16 code units.`];
+    let at = 0;
+    while (at < shown.length && shown[at] === engineText[at]) at++;
+    const near = (t: string) => JSON.stringify(t.slice(Math.max(0, at - 20), at + 20));
+    return ["fail", `They differ at ${at} (engine ${engineText.length}, browser ${shown.length}): engine ${near(engineText)}, browser ${near(shown)}.`];
+  });
+
+  await checks.run("search", EPUB, "Search the whole book (engine)", async () => {
+    // A word from the chapter, so there's at least one match.
+    const word = engineText.split(/\s+/).find((w) => /^[\p{L}]{5,}$/u.test(w)) ?? "the";
+    const started = performance.now();
+    const results = await opened.search(word, 500);
+    const took = Math.round(performance.now() - started);
+    const inChapter = results.filter((r) => r.spineIndex === spineIndex);
+    if (!inChapter.length) return ["fail", `"${word}" wasn't found in the chapter it came from.`];
+    const first = inChapter[0];
+    const found = engineText.slice(first.offset, first.offset + first.length);
+    if (found.toLowerCase() !== word.toLowerCase()) return ["fail", `The offset points at "${found}", not "${word}".`];
+    return ["pass", `"${word}": ${results.length} match(es) across ${opened.spine.length} sections in ${took} ms; e.g. "${first.before}${first.match}${first.after}".`];
+  });
 
   await checks.run("style", EPUB, "App can style the page (reader CSS)", () => {
     const style = page.createElement("style");
@@ -529,27 +549,6 @@ async function poll(test: () => boolean, ms: number): Promise<boolean> {
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   return test();
-}
-
-function findRootfile(containerXML: string): string {
-  const rootfile = parseXML(containerXML).getElementsByTagNameNS("*", "rootfile")[0];
-  const path = rootfile?.getAttribute("full-path");
-  if (!path) throw new Error("container.xml has no rootfile");
-  return path;
-}
-
-function parseXML(text: string, type: DOMParserSupportedType = "application/xml"): Document {
-  const doc = new DOMParser().parseFromString(text, type);
-  if (doc.getElementsByTagName("parsererror").length) {
-    if (type === "application/xhtml+xml") return new DOMParser().parseFromString(text, "text/html");
-    throw new Error("XML parse error");
-  }
-  return doc;
-}
-
-function resolvePath(from: string, href: string): string {
-  const url = new URL(href, `https://epub.invalid/${from}`);
-  return decodeURIComponent(url.pathname.slice(1));
 }
 
 function firstTextNode(doc: Document, minLength: number): Text | null {

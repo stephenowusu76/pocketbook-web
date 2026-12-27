@@ -3,7 +3,8 @@ import { join } from "node:path";
 import { deflateRawSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { crc32 } from "../../src/engine/crc32";
-import { ZipArchive, ZipError } from "../../src/engine/zip";
+import { EPUBError } from "../../src/engine/errors";
+import { ZipArchive } from "../../src/engine/zip";
 import { writeZip } from "../../src/engine/zipWriter";
 
 const fixture = (name: string) => new Uint8Array(readFileSync(join(import.meta.dirname, "../fixtures", name)));
@@ -47,8 +48,8 @@ describe("ZipArchive on hostile input", () => {
     try {
       await promise;
     } catch (error) {
-      expect(error).toBeInstanceOf(ZipError);
-      return (error as ZipError).kind;
+      expect(error).toBeInstanceOf(EPUBError);
+      return (error as EPUBError).kind;
     }
     return "no error";
   };
@@ -72,7 +73,7 @@ describe("ZipArchive on hostile input", () => {
       view.setUint32(offsets.centralSizes + 4, 1024, true);
     });
     const archive = await ZipArchive.open(zip);
-    expect(await kind(archive.read("bomb.bin"))).toBe("corrupt");
+    expect(await kind(archive.read("bomb.bin"))).toBe("corruptArchive");
   });
 
   it("refuses an entry over the size limit without inflating it", async () => {
@@ -80,26 +81,26 @@ describe("ZipArchive on hostile input", () => {
       maxEntryCount: 10,
       maxEntrySize: 1024,
     });
-    expect(await kind(archive.read("big"))).toBe("tooLarge");
+    expect(await kind(archive.read("big"))).toBe("entryTooLarge");
   });
 
   it("refuses too many entries", async () => {
     const zip = await writeZip(Array.from({ length: 5 }, (_, i) => ({ path: `f${i}`, data: "x" })));
-    expect(await kind(ZipArchive.open(zip, { maxEntryCount: 4, maxEntrySize: 100 }))).toBe("unsupported");
+    expect(await kind(ZipArchive.open(zip, { maxEntryCount: 4, maxEntrySize: 100 }))).toBe("unsupportedArchive");
   });
 
   it("catches a corrupted entry by its checksum", async () => {
     const zip = await writeZip([{ path: "a.txt", data: "hello world" }]);
     zip[30 + "a.txt".length] ^= 0xff; // flip the first data byte
     const archive = await ZipArchive.open(zip);
-    expect(await kind(archive.read("a.txt"))).toBe("corrupt");
+    expect(await kind(archive.read("a.txt"))).toBe("corruptArchive");
   });
 
   it("catches a truncated file", async () => {
     const zip = await writeZip([{ path: "a.txt", data: "hello world".repeat(100), deflate: true }]);
     const archive = await ZipArchive.open(zip);
     const cut = await ZipArchive.open(zip.slice(0, 40)).catch((e) => e);
-    expect(cut).toBeInstanceOf(ZipError);
+    expect(cut).toBeInstanceOf(EPUBError);
     expect(archive.entries).toHaveLength(1);
   });
 
@@ -108,10 +109,10 @@ describe("ZipArchive on hostile input", () => {
     const cd = findSignature(zip, 0x02014b50);
     new DataView(zip.buffer).setUint16(cd + 8, 0x801, true);
     const archive = await ZipArchive.open(zip);
-    expect(await kind(archive.read("secret"))).toBe("encrypted");
+    expect(await kind(archive.read("secret"))).toBe("encryptedEntry");
   });
 
-  it("never throws anything but ZipError on random corruption (seeded fuzz)", async () => {
+  it("never throws anything but EPUBError on random corruption (seeded fuzz)", async () => {
     const original = fixture("alice-epub3.epub");
     let seed = 1;
     const random = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
@@ -123,11 +124,11 @@ describe("ZipArchive on hostile input", () => {
         const archive = await ZipArchive.open(sliced);
         for (const entry of archive.entries.slice(0, 30)) {
           await archive.readEntry(entry).catch((error) => {
-            if (!(error instanceof ZipError)) throw error;
+            if (!(error instanceof EPUBError)) throw error;
           });
         }
       } catch (error) {
-        expect(error).toBeInstanceOf(ZipError);
+        expect(error).toBeInstanceOf(EPUBError);
       }
     }
   }, 30_000);

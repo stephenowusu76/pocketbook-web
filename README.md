@@ -3,22 +3,23 @@
 An offline EPUB and PDF reader as an installable web app: the web version of `../local_epub`.
 See [PLAN.md](PLAN.md) for the design, how "no internet" is enforced, and the roadmap.
 
-**Status: phase 0.** The app is currently a checks page that tests, in the browser it's opened in,
-everything the reader depends on: the service worker serving book files offline, the sandboxed
-book frame, the CSP against a hostile book, highlights and selection, IndexedDB storage and PDF.js.
+**Status: phases 0 and 1 done.** The app is still a checks page that tests, in the browser it's
+opened in, everything the reader depends on: the service worker serving book files offline, the
+book frame and its CSP against a hostile book, highlights and selection, IndexedDB storage,
+PDF.js, and the EPUB engine (opening a book, matching the browser's text, searching it).
 
 ## Layout
 
 | Path | What |
 |---|---|
-| `src/engine/` | ZIP reader and writer, CRC-32, media types, the book file server and markup sanitiser (no DOM; runs in the page and the service worker) |
+| `src/engine/` | The EPUB engine (`Book`, package document, TOC, links, locations, search, a strict XML parser), the ZIP reader and writer, the book file server and markup sanitiser. No DOM: runs in the page, the service worker, workers and Node |
 | `src/storage/db.ts` | IndexedDB: book files as 1 MB chunks |
 | `src/reader/frame.ts` | The book frame and its link guard |
 | `src/pdf/pdfjs.ts` | PDF.js, pointed at its bundled data files |
 | `src/sw.ts` | Service worker: offline cache and `book/<id>/<path>` |
 | `src/checks/` | The phase 0 checks page, including the hostile test book |
-| `tests/unit/` | Vitest: ZIP (real books, bombs, corruption, fuzzing), book server, sanitiser, storage |
-| `tests/e2e/` | Playwright: the checks page in Chromium, WebKit and iPhone emulation, online then offline, failing on any outside request |
+| `tests/unit/` | Vitest: the engine (ported from the native app's tests), ZIP, robustness fuzzing, book server, sanitiser, storage |
+| `tests/e2e/` | Playwright in Chromium, WebKit and iPhone emulation: the checks page online then offline (failing on any outside request), the update flow, and engine/browser text parity |
 | `tests/fixtures/` | The native app's Gutenberg EPUBs, and `sample.pdf` |
 | `design/`, `scripts/` | App icon source; icon, sample-PDF and public-assets scripts |
 

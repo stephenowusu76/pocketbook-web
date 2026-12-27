@@ -136,10 +136,44 @@ app through the `selectionchange` event. CSP violation events were now delivered
 confirms finding 6: they had been missing for the same reason. The update banner moved the
 installed app from `908b90482fd7` to the new version.
 
-### Phase 1: Engine
-Port the rest of `EPUBCore` to `src/engine/`: container, package document (metadata, manifest,
-spine), TOC (nav.xhtml, toc.ncx), safe href resolution, cover, search. Port its tests to Vitest on
-the same fixture books, including `RobustnessTests` (fuzzing, entity bombs, deep nesting).
+### Phase 1: Engine ✅ (done 2026-12-27)
+
+`src/engine/` is a port of the native `EPUBCore`, with no DOM, so the same code runs in the page,
+the service worker, Web Workers (phase 5's search) and Node:
+
+| Swift | TypeScript |
+|---|---|
+| `Book.swift` | `book.ts`: `Book.open(source)`, files, cover, media types, links, locations, whole-book progress, `bodyText`, `search` (async: files are read from IndexedDB on demand) |
+| `Container.swift` | `container.ts`: package path, DRM refusal (font obfuscation allowed) |
+| `PackageDocument.swift` | `packageDocument.ts`: metadata with EPUB 3 refinements, manifest, spine, cover, reading direction |
+| `TOCParser.swift` | `toc.ts`: nav document, then NCX |
+| `Href.swift`, `Location.swift`, `BookModel.swift` | `href.ts`, `location.ts`, `model.ts` |
+| `Search.swift` | `search.ts` (shared with PDFs later) |
+| `XMLTree.swift`, `HTMLEntities.swift` | `xml.ts`, `htmlEntities.ts`: a small strict XML parser (no DOMParser in workers or Node) |
+| `ZipArchive.swift`, `EPUBError.swift` | `zip.ts`, `errors.ts` (from phase 0, now with the same error cases) |
+
+Every Swift test was ported (`tests/unit/`: book, path, location, search, XML, ZIP, robustness),
+plus new ones. 109 unit tests:
+- **Robustness:** 600 randomly damaged copies of the real books (16–27 of each 150 still open and
+  are read end to end) and 600 books with damaged XML (468 still open); zip bomb, lying sizes and
+  directories; 10,000-deep nesting; entity bombs; external entities; every punctuation character
+  as a search query. Nothing throws anything but an `EPUBError`.
+- **Text parity** (`tests/e2e/engine-parity.spec.ts`): the engine's body text equals the browser's
+  own `document.body.textContent` for every chapter of the four fixture books and nine awkward
+  synthetic pages (CRLF, CDATA, entities under an XHTML DOCTYPE, emoji, SVG, MathML), in
+  Chromium, WebKit and iPhone emulation. Search offsets depend on this.
+- The checks page now opens the book with the engine, compares its text with the frame's, and
+  times a whole-book search, so this also runs on the iPhone with real books.
+
+Found while porting: escaping `-` in a regular expression with the `u` flag is a syntax error in
+JavaScript, so a search containing a hyphen would have thrown; only regex syntax characters are
+escaped now.
+
+Differences from the Swift engine, by design:
+- **Entities declared in a book's internal DTD are never expanded** (Foundation's parser expanded
+  them, with a bound); they stay as literal text such as `&name;`. Rare in real books, and it makes
+  entity bombs impossible rather than bounded.
+- **The API is asynchronous**, since files come from IndexedDB.
 
 ### Phase 2: App shell and installing
 Preact; offline-first launch; the checks page moves to `checks.html`. Done early, in phase 0:
