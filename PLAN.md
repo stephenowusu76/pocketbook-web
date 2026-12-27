@@ -268,9 +268,38 @@ Differences from the Swift engine, by design:
 - **Not carried over:** the native app switches to scrolling while VoiceOver is on; a web page
   can't tell that VoiceOver is running. Scroll mode is in Aa.
 
-### Phase 5: Bookmarks, highlights and search
-Search in a Web Worker. Contents, bookmarks, highlights and search share one sidebar on wide
-screens and a sheet on phones.
+### Phase 5: Bookmarks, highlights and search ✅ (done 2026-12-27)
+
+- **Bookmarks** (top bar): bookmark the page on screen; the button shows whether it's bookmarked.
+  A bookmark is the page's first character, matched by range, so it stays "on" its page after a
+  re-layout moves the page start a little (`bookmarksOnPage`, from `ReaderModel+Annotations.swift`).
+- **Highlights** (bottom bar): select text, tap **Highlight**; select inside a highlight and the
+  button becomes **Remove Highlight**. Highlights are anchors drawn with the Custom Highlight API,
+  so the page's DOM is never changed. The reader keeps the last selection for two seconds, because
+  tapping a button outside the book frame can clear it (iOS) just before the button reads it.
+- **Search** (bottom bar) runs in a Web Worker (`src/reader/searchWorker.ts`) that opens the stored
+  book itself, so a long search never freezes reading; a newer search stops the older one between
+  chapters. Results are grouped by chapter with context; choosing one opens its chapter with the
+  match marked. The query and results stay while the sheet is closed. Works offline (the worker
+  is cached with the app).
+- **The navigator sheet** has the native app's four tabs: Contents, Bookmarks, Highlights,
+  Search. Bookmarks and highlights are listed in reading order (chapter, %, text, date), and each
+  can be opened or deleted.
+- **Storage:** IndexedDB schema 3 adds `annotations` (indexed by book). Deleting a book deletes its
+  bookmarks and highlights in the same transaction; the startup tidy-up removes any orphans.
+- **Bugs found by the new tests, fixed:**
+  - jumping within the open chapter (a bookmark, a section link, a search result in the same
+    chapter) retired the page's reports, so afterwards page turns weren't saved and selections
+    weren't seen. Only loading a new chapter does that now;
+  - arrow keys stopped turning pages after tapping one of the reader's buttons;
+  - a position saved only on a half-second delay could be lost to a reload or closing the app
+    straight after a jump: deliberate jumps are now saved at once, page turns still on a delay.
+- **Tests:** ports of `AnnotationTests` (anchor order, bookmarks on the page, chapter highlights,
+  highlight/remove), annotation storage and tidying, search stopping early;
+  `tests/e2e/annotations.spec.ts` on Alice: bookmark on its page only, listed and opened;
+  highlight, remove, highlight again; search grouped by chapter, the match marked on screen, the
+  query kept; all of it after an offline reload, with search working offline; deleting from the
+  list; deleting the book deleting its annotations; no outside requests.
 
 ### Phase 6: PDF reader
 PDF.js reading by range from the stored chunks (`PDFDataRangeTransport`), pages or scroll, two pages

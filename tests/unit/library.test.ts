@@ -114,7 +114,7 @@ describe("importing EPUBs", () => {
 
   it("rejects files that aren't books, leaving nothing behind", async () => {
     expect(await kindOf(library.importBook(new File(["this is not a zip"], "bogus.epub")))).toBe("notAZip");
-    expect(await storedIds()).toEqual({ books: [], files: [], covers: [] });
+    expect(await storedIds()).toEqual({ books: [], files: [], covers: [], annotationBooks: [] });
   });
 });
 
@@ -159,13 +159,13 @@ describe("importing PDFs", () => {
 
   it("rejects damaged PDFs, leaving nothing behind", async () => {
     expect(await kindOf(library.importBook(new File(["%PDF-1.4\nnot really a PDF at all"], "broken.pdf")))).toBe("unreadable");
-    expect(await storedIds()).toEqual({ books: [], files: [], covers: [] });
+    expect(await storedIds()).toEqual({ books: [], files: [], covers: [], annotationBooks: [] });
   });
 
   it("asks for a protected PDF's password, and keeps it only if asked to", async () => {
     expect(await kindOf(library.importBook(file("protected.pdf")))).toBe("needsPassword");
     expect(await kindOf(library.importBook(file("protected.pdf"), { password: "guess" }))).toBe("wrongPassword");
-    expect(await storedIds()).toEqual({ books: [], files: [], covers: [] });
+    expect(await storedIds()).toEqual({ books: [], files: [], covers: [], annotationBooks: [] });
 
     const { record } = await library.importBook(file("protected.pdf"), { password: "open sesame" });
     expect(record.title).toBe("Secret");
@@ -190,7 +190,7 @@ describe("deleting and tidying", () => {
     const remove = (await library.importBook(file("alice-epub3.epub"))).record;
     await library.delete(remove.id);
     expect((await getAllBooks()).map((r) => r.id)).toEqual([keep.id]);
-    expect(await storedIds()).toEqual({ books: [keep.id], files: [keep.id], covers: [keep.id] });
+    expect(await storedIds()).toEqual({ books: [keep.id], files: [keep.id], covers: [keep.id], annotationBooks: [] });
   });
 
   it("reconciles: drops records without files, old orphan files and stray covers", async () => {
@@ -208,7 +208,7 @@ describe("deleting and tidying", () => {
     // The device checks page's own files are never touched.
     await putFile("phase0-epub", new Blob(["x"]));
 
-    expect(await library.reconcile()).toEqual({ records: 1, files: 1, covers: 0 });
+    expect(await library.reconcile()).toEqual({ records: 1, files: 1, covers: 0, annotations: 0 });
     const ids = await storedIds();
     expect(ids.books).toEqual([kept.id]);
     expect(ids.files.sort()).toEqual([kept.id, "new-orphan", "phase0-epub"].sort());

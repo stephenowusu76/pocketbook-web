@@ -8,18 +8,21 @@
 //   chunks: [id, index] → ArrayBuffer
 //   books:  id → BookRecord (index: contentHash)        version 2, phase 3
 //   covers: id → { bytes: ArrayBuffer, type }            version 2, phase 3
+//   annotations: id → Annotation (index: bookID)         version 3, phase 5
 //
 // A book's file, record and cover share its id.
 
 import type { ByteSource } from "../engine/source";
 import type { BookRecord } from "../library/model";
+import type { Annotation } from "../reader/annotations";
 
 const NAME = "pocketbook";
-const VERSION = 2;
+const VERSION = 3;
 const FILES = "files";
 const CHUNKS = "chunks";
 const BOOKS = "books";
 const COVERS = "covers";
+const ANNOTATIONS = "annotations";
 
 export interface StoredCover {
   bytes: ArrayBuffer;
@@ -49,6 +52,9 @@ export function openDB(): Promise<IDBDatabase> {
         db.createObjectStore(BOOKS, { keyPath: "id" }).createIndex("contentHash", "contentHash", { unique: false });
       }
       if (!db.objectStoreNames.contains(COVERS)) db.createObjectStore(COVERS);
+      if (!db.objectStoreNames.contains(ANNOTATIONS)) {
+        db.createObjectStore(ANNOTATIONS, { keyPath: "id" }).createIndex("bookID", "bookID", { unique: false });
+      }
     };
     request.onsuccess = () => {
       const db = request.result;
@@ -213,24 +219,79 @@ export async function getCover(id: string): Promise<StoredCover | undefined> {
   return done(db.transaction(COVERS, "readonly").objectStore(COVERS).get(id) as IDBRequest<StoredCover | undefined>);
 }
 
-/** Removes a book's record, cover and file in one transaction: all of it or none. */
+/** Removes a book's record, cover, file, bookmarks and highlights in one transaction: all of it
+ *  or none. */
 export async function deleteBook(id: string): Promise<void> {
   const db = await openDB();
-  const transaction = db.transaction([BOOKS, COVERS, FILES, CHUNKS], "readwrite");
+  const transaction = db.transaction([BOOKS, COVERS, FILES, CHUNKS, ANNOTATIONS], "readwrite");
   transaction.objectStore(BOOKS).delete(id);
   transaction.objectStore(COVERS).delete(id);
   transaction.objectStore(FILES).delete(id);
   transaction.objectStore(CHUNKS).delete(allChunks(id));
+  deleteAnnotationsOf(transaction.objectStore(ANNOTATIONS), id);
   await committed(transaction);
 }
 
-/** Ids in each store, for tidying up (see Library.reconcile). */
-export async function storedIds(): Promise<{ books: string[]; files: string[]; covers: string[] }> {
+function deleteAnnotationsOf(store: IDBObjectStore, bookID: string): void {
+  const cursor = store.index("bookID").openKeyCursor(IDBKeyRange.only(bookID));
+  cursor.onsuccess = () => {
+    const c = cursor.result;
+    if (!c) return;
+    store.delete(c.primaryKey);
+    c.continue();
+  };
+}
+
+/** Ids in each store, for tidying up (see Library.reconcile). `annotationBooks`: the books that
+ *  have bookmarks or highlights. */
+export async function storedIds(): Promise<{ books: string[]; files: string[]; covers: string[]; annotationBooks: string[] }> {
   const db = await openDB();
-  const transaction = db.transaction([BOOKS, FILES, COVERS], "readonly");
+  const transaction = db.transaction([BOOKS, FILES, COVERS, ANNOTATIONS], "readonly");
   const keys = (store: string) => done(transaction.objectStore(store).getAllKeys() as IDBRequest<string[]>);
-  const [books, files, covers] = await Promise.all([keys(BOOKS), keys(FILES), keys(COVERS)]);
-  return { books, files, covers };
+  const bookIDs = new Promise<string[]>((resolve, reject) => {
+    const found = new Set<string>();
+    const cursor = transaction.objectStore(ANNOTATIONS).index("bookID").openKeyCursor(null, "nextunique");
+    cursor.onsuccess = () => {
+      const c = cursor.result;
+      if (!c) return resolve([...found]);
+      found.add(c.key as string);
+      c.continue();
+    };
+    cursor.onerror = () => reject(cursor.error);
+  });
+  const [books, files, covers, annotationBooks] = await Promise.all([keys(BOOKS), keys(FILES), keys(COVERS), bookIDs]);
+  return { books, files, covers, annotationBooks };
+}
+
+// MARK: - Bookmarks and highlights
+
+export async function getAnnotations(bookID: string): Promise<Annotation[]> {
+  const db = await openDB();
+  const index = db.transaction(ANNOTATIONS, "readonly").objectStore(ANNOTATIONS).index("bookID");
+  return done(index.getAll(IDBKeyRange.only(bookID)) as IDBRequest<Annotation[]>);
+}
+
+export async function putAnnotation(annotation: Annotation): Promise<void> {
+  const db = await openDB();
+  const transaction = db.transaction(ANNOTATIONS, "readwrite");
+  transaction.objectStore(ANNOTATIONS).put(annotation);
+  await committed(transaction);
+}
+
+export async function deleteAnnotations(ids: readonly string[]): Promise<void> {
+  if (!ids.length) return;
+  const db = await openDB();
+  const transaction = db.transaction(ANNOTATIONS, "readwrite");
+  for (const id of ids) transaction.objectStore(ANNOTATIONS).delete(id);
+  await committed(transaction);
+}
+
+/** Removes the bookmarks and highlights of a book that's no longer in the library. */
+export async function deleteAnnotationsOfBook(bookID: string): Promise<void> {
+  const db = await openDB();
+  const transaction = db.transaction(ANNOTATIONS, "readwrite");
+  deleteAnnotationsOf(transaction.objectStore(ANNOTATIONS), bookID);
+  await committed(transaction);
 }
 
 export async function deleteCover(id: string): Promise<void> {

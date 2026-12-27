@@ -163,13 +163,15 @@ export class Book {
   /**
    * Finds `query` throughout the book, in reading order. Case-insensitive, and any run of
    * whitespace in the query matches any run of whitespace (including line breaks and non-breaking
-   * spaces) in the text. Chapters that can't be read are skipped. Stops after `limit` matches.
+   * spaces) in the text. Chapters that can't be read are skipped. Stops after `limit` matches, or
+   * as soon as `stop()` returns true (checked between chapters: a newer search has started).
    */
-  async search(query: string, limit = 1000): Promise<SearchResult[]> {
+  async search(query: string, limit = 1000, stop?: () => boolean): Promise<SearchResult[]> {
     const pattern = searchPattern(query);
     if (!pattern) return [];
     const results: SearchResult[] = [];
     for (let index = 0; index < this.spine.length && results.length < limit; index++) {
+      if (stop?.()) break;
       let text: string;
       try {
         text = await this.bodyText(index);

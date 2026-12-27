@@ -5,7 +5,19 @@
 
 import { Book } from "../engine/book";
 import { sha256OfBlob } from "../engine/sha256";
-import { deleteBook, deleteFile, findBookByHash, getAllBooks, getFile, putBook, putFile, storedIds, deleteCover, type StoredCover } from "../storage/db";
+import {
+  deleteAnnotationsOfBook,
+  deleteBook,
+  deleteCover,
+  deleteFile,
+  findBookByHash,
+  getAllBooks,
+  getFile,
+  putBook,
+  putFile,
+  storedIds,
+  type StoredCover,
+} from "../storage/db";
 import { detectFormat, pdfTitle, type BookFormat, type BookRecord } from "./model";
 
 export type ImportProblemKind = "unreadable" | "needsPassword" | "wrongPassword" | "empty";
@@ -132,17 +144,19 @@ export class Library {
    * - records whose file has gone are removed;
    * - files without a record (an import that didn't finish) are removed, once old enough that
    *   another tab can't still be adding them;
-   * - covers without a record are removed.
+   * - covers, bookmarks and highlights without a record are removed.
    */
-  async reconcile(): Promise<{ records: number; files: number; covers: number }> {
+  async reconcile(): Promise<{ records: number; files: number; covers: number; annotations: number }> {
     const ids = await storedIds();
     const books = new Set(ids.books);
     const files = new Set(ids.files);
-    const removed = { records: 0, files: 0, covers: 0 };
+    const removed = { records: 0, files: 0, covers: 0, annotations: 0 };
 
+    const deleted = new Set<string>(); // with their covers and annotations
     for (const id of ids.books) {
       if (!files.has(id)) {
         await deleteBook(id);
+        deleted.add(id);
         removed.records++;
       }
     }
@@ -156,9 +170,15 @@ export class Library {
       }
     }
     for (const id of ids.covers) {
-      if (!books.has(id)) {
+      if (!books.has(id) && !deleted.has(id)) {
         await deleteCover(id);
         removed.covers++;
+      }
+    }
+    for (const id of ids.annotationBooks) {
+      if (!books.has(id) && !deleted.has(id)) {
+        await deleteAnnotationsOfBook(id);
+        removed.annotations++;
       }
     }
     return removed;

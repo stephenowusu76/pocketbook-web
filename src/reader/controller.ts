@@ -6,11 +6,13 @@
 // `go`, which loads or restores the chapter.
 
 import type { Book } from "../engine/book";
+import type { SearchResult } from "../engine/search";
 import { bookFileURL, BOOK_PATH } from "../engine/bookServer";
 import type { Href } from "../engine/href";
 import { makeLocation, type Location } from "../engine/location";
 import { flattenTOC } from "../engine/model";
 import { loadInFrame } from "./frame";
+import { chapterHighlights, type Annotation, type SelectionState, type VisibleText } from "./annotations";
 import { attachPage, type Progress, type ReaderPage, type SearchMatch } from "./page";
 import type { PageStyle } from "./settings";
 
@@ -18,8 +20,10 @@ export interface ReaderState {
   location: Location;
   /** Current page and page count within the chapter, in page mode once it's laid out. */
   page: { index: number; count: number } | null;
-  /** Opening words on screen. */
-  snippet: string;
+  /** What's on screen (for bookmarks), once the chapter is laid out. */
+  visible: VisibleText | null;
+  /** The text selection, as the page last reported it. */
+  selection: SelectionState;
   chapterTitle: string;
   /** Progress through the whole book, 0…1. */
   totalProgression: number;
@@ -38,8 +42,9 @@ export interface ReaderControllerOptions {
   style: PageStyle;
   start?: Location;
   onChange(state: ReaderState): void;
-  /** The location changed: save it. */
-  onLocation(location: Location, totalProgression: number): void;
+  /** The location changed: save it. `immediate` for deliberate jumps (contents, links,
+   *  bookmarks, search results, chapters), which shouldn't wait; page turns can. */
+  onLocation(location: Location, totalProgression: number, immediate: boolean): void;
   /** A link to a web address was tapped (and not followed). */
   onBlockedLink?(href: string): void;
 }
@@ -50,7 +55,12 @@ export class ReaderController {
   private loadedSpineIndex: number | null = null;
   private loadToken = 0;
   private pageInfo: { index: number; count: number } | null = null;
-  private snippet = "";
+  private visible: VisibleText | null = null;
+  private selection: SelectionState = { active: false, highlights: [] };
+  /** The last non-empty selection and when it was made: tapping a button outside the book frame
+   *  can clear the selection (iOS) just before the button asks for it. */
+  private lastSelection: { start: string; end: string; text: string; at: number } | null = null;
+  private highlights: readonly Annotation[] = [];
   private error: string | null = null;
   private style: PageStyle;
   private destroyed = false;
@@ -84,7 +94,8 @@ export class ReaderController {
     return {
       location: this.location,
       page: this.pageInfo,
-      snippet: this.snippet,
+      visible: this.visible,
+      selection: this.selection,
       chapterTitle: this.chapterTitle(this.location.spineIndex),
       totalProgression: book.totalProgression(this.location),
       canGoBack: this.location.spineIndex > 0,
@@ -111,10 +122,12 @@ export class ReaderController {
     );
     if (clamped.spineIndex !== this.location.spineIndex) {
       this.pageInfo = null;
-      this.snippet = "";
+      this.visible = null;
+      this.selection = { active: false, highlights: [] };
+      this.lastSelection = null;
     }
     this.location = clamped;
-    this.save();
+    this.save(true);
     this.emit();
     void this.show(clamped, match);
   }
@@ -138,6 +151,44 @@ export class ReaderController {
     this.page?.turn(delta);
   }
 
+  /** Goes to a bookmark or highlight. */
+  goToAnnotation(annotation: Annotation): void {
+    this.go(makeLocation(annotation.spineIndex, 0, undefined, annotation.anchor));
+  }
+
+  /** Goes to a search result, marking the match on the page. */
+  goToSearchResult(result: SearchResult, query: string): void {
+    this.go(makeLocation(result.spineIndex, result.progression), {
+      offset: result.offset,
+      length: result.length,
+      occurrence: result.occurrence,
+      query,
+    });
+  }
+
+  // MARK: - Highlights and the selection
+
+  /** The book's highlights; the chapter on screen redraws its own. */
+  setHighlights(highlights: readonly Annotation[]): void {
+    this.highlights = highlights;
+    if (this.page && this.loadedSpineIndex !== null) this.page.setHighlights(chapterHighlights(highlights, this.loadedSpineIndex));
+  }
+
+  /** The selected text as anchors, or the selection made just before (see `lastSelection`). */
+  selectedText(): { start: string; end: string; text: string } | null {
+    const current = this.page?.selection() ?? null;
+    if (current && current.text.trim()) return current;
+    const last = this.lastSelection;
+    return last && Date.now() - last.at < 2000 ? last : null;
+  }
+
+  clearSelection(): void {
+    this.page?.clearSelection();
+    this.lastSelection = null;
+    this.selection = { active: false, highlights: [] };
+    this.emit();
+  }
+
   /** New theme, font or layout: re-styles the open chapter in place, keeping the reader's place. */
   applyStyle(style: PageStyle): void {
     this.style = style;
@@ -153,14 +204,24 @@ export class ReaderController {
 
   private async show(location: Location, match?: SearchMatch): Promise<void> {
     const { book, bookID, frame, scope } = this.options;
-    const token = ++this.loadToken;
-    const restore = { fraction: location.progression, fragment: location.fragment, anchor: location.anchor, style: this.style, match };
+    const restore = {
+      fraction: location.progression,
+      fragment: location.fragment,
+      anchor: location.anchor,
+      style: this.style,
+      match,
+      highlights: chapterHighlights(this.highlights, location.spineIndex),
+    };
 
-    // Same chapter: just move within it.
+    // Same chapter: just move within it. The page stays, and so do its reports.
     if (this.page && this.loadedSpineIndex === location.spineIndex) {
       this.didMove(location.spineIndex, this.page.restore(restore));
       return;
     }
+
+    // A new chapter: anything the outgoing page (or an unfinished load) reports from now on is
+    // ignored.
+    const token = ++this.loadToken;
 
     this.page?.detach();
     this.page = null;
@@ -191,6 +252,15 @@ export class ReaderController {
         if (token !== this.loadToken) return;
         if (direction === "next") this.nextChapter();
         else this.previousChapter(true);
+      },
+      selection: (selection) => {
+        if (token !== this.loadToken) return;
+        this.selection = selection;
+        if (selection.active) {
+          const selected = this.page?.selection();
+          if (selected?.text.trim()) this.lastSelection = { ...selected, at: Date.now() };
+        }
+        this.emit();
       },
     });
     doc.addEventListener("click", (event) => this.onClick(event, spineIndex), true);
@@ -229,13 +299,13 @@ export class ReaderController {
     if (!progress || spineIndex !== this.location.spineIndex) return;
     this.location = makeLocation(spineIndex, progress.progression, undefined, progress.anchor || undefined);
     this.pageInfo = progress.page >= 0 && progress.pageCount > 0 ? { index: progress.page, count: progress.pageCount } : null;
-    this.snippet = progress.snippet;
+    this.visible = { start: progress.anchor || undefined, end: progress.endAnchor || undefined, snippet: progress.snippet };
     this.save();
     this.emit();
   }
 
-  private save(): void {
-    this.options.onLocation(this.location, this.options.book.totalProgression(this.location));
+  private save(immediate = false): void {
+    this.options.onLocation(this.location, this.options.book.totalProgression(this.location), immediate);
   }
 
   private emit(): void {

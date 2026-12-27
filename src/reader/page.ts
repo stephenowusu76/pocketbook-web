@@ -7,6 +7,7 @@
 // confirmed on a real iPhone that the app can style the page, measure it, draw highlights in it
 // and hear its events.
 
+import type { HighlightSpan } from "./annotations";
 import READER_CSS from "./page.css?raw";
 import type { PageStyle } from "./settings";
 
@@ -30,11 +31,7 @@ export interface SearchMatch {
   query: string;
 }
 
-export interface HighlightSpan {
-  id: string;
-  start: string;
-  end: string;
-}
+export type { HighlightSpan };
 
 export interface RestoreOptions {
   fraction?: number;

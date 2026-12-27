@@ -73,6 +73,16 @@ describe("search", () => {
     expect(await b.search("a/b c-d")).toHaveLength(1);
   });
 
+  it("stops between chapters when told to (a newer search has started)", async () => {
+    const b = await Book.open(fixture("frankenstein-epub3"));
+    const all = await b.search("the", 100_000);
+    let chaptersSearched = 0;
+    const stopped = await b.search("the", 100_000, () => ++chaptersSearched > 3);
+    expect(stopped.length).toBeGreaterThan(0);
+    expect(stopped.length).toBeLessThan(all.length);
+    expect(Math.max(...stopped.map((r) => r.spineIndex))).toBeLessThan(3);
+  });
+
   it("searches a real book, in order, and stops at the limit", async () => {
     const b = await Book.open(fixture("frankenstein-epub3"));
     const results = await b.search("Mont Blanc");
