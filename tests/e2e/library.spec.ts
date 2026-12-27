@@ -108,7 +108,8 @@ test("adding, finding, sorting and deleting books, online and offline", async ({
     "Secret",
   ]);
 
-  // --- Details, and deleting with a confirmation.
+  // --- Details (the ⋯ button; a PDF's card opens them too until PDFs can be read), and deleting
+  //     with a confirmation.
   await page.getByRole("button", { name: /^Secret, PDF, by A\. Writer, new$/ }).click();
   const details = page.getByRole("dialog", { name: "Secret" });
   await expect(details).toContainText("PDF");
@@ -116,7 +117,8 @@ test("adding, finding, sorting and deleting books, online and offline", async ({
   await expect(details.getByRole("button", { name: "Done" })).toBeFocused();
   await details.getByRole("button", { name: "Done" }).click();
 
-  await page.getByRole("button", { name: /^Frankenstein/ }).click();
+  await page.getByRole("button", { name: /^Details for Frankenstein/ }).click();
+  await expect(page.getByRole("dialog").getByRole("link", { name: "Read" })).toBeVisible();
   await page.getByRole("dialog").getByRole("button", { name: "Delete Book…" }).click();
   const confirm = page.getByRole("dialog", { name: "Delete “Frankenstein; or, The modern Prometheus”?" });
   await expect(confirm.getByRole("button", { name: "Cancel" })).toBeFocused();
@@ -175,7 +177,7 @@ test("a book file is stored once and the file left behind by a deleted book is g
   const size = readFileSync(fixture("time-machine-epub3.epub")).length;
   expect(await stores()).toEqual({ books: 1, files: 1, covers: 1, chunks: Math.ceil(size / (1024 * 1024)) });
 
-  await page.getByRole("button", { name: /^The Time Machine/ }).click();
+  await page.getByRole("button", { name: /^Details for The Time Machine/ }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Delete Book…" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Delete Book" }).click();
   await expect(page.getByRole("heading", { name: "No books yet" })).toBeVisible();

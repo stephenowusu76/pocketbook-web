@@ -4,6 +4,7 @@ import { BookCard } from "../components/BookCard";
 import { PlusIcon, SortIcon } from "../components/Icons";
 import { BookDetails, ImportReport, PasswordDialog, type PasswordRequest } from "../components/LibraryDialogs";
 import { libraryStore, useLibrary, type ImportSummary } from "../libraryStore";
+import { routeHref } from "../router";
 
 const ACCEPT = ".epub,.pdf,application/epub+zip,application/pdf";
 const SORT_KEY = "librarySort";
@@ -135,7 +136,15 @@ export function Library() {
         <ul class="book-grid" aria-label="Books">
           {visible.map((record) => (
             <li key={record.id}>
-              <BookCard record={record} onOpen={() => setDetails(record)} />
+              <BookCard
+                record={record}
+                onOpen={() => {
+                  // PDFs open in the reader from phase 6; until then, their details.
+                  if (record.format === "epub") location.hash = routeHref({ name: "read", id: record.id });
+                  else setDetails(record);
+                }}
+                onDetails={() => setDetails(record)}
+              />
             </li>
           ))}
         </ul>

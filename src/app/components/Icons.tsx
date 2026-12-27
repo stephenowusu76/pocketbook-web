@@ -31,9 +31,9 @@ export function SettingsIcon({ filled }: IconProps) {
   );
 }
 
-export function ChevronIcon() {
+export function ChevronIcon({ flip }: { flip?: boolean }) {
   return (
-    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" style={flip ? { transform: "scaleX(-1)" } : undefined}>
       <path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
     </svg>
   );
@@ -53,6 +53,54 @@ export function SortIcon() {
       <g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <path d="M7 4v15M3.5 15.5 7 19l3.5-3.5" />
         <path d="M17 20V5M13.5 8.5 17 5l3.5 3.5" />
+      </g>
+    </svg>
+  );
+}
+
+export function BackIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+      <path d="M15 4l-8 8 8 8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+    </svg>
+  );
+}
+
+export function ContentsIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+      <g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <path d="M9 6h11M9 12h11M9 18h11" />
+      </g>
+      <g fill="currentColor">
+        <circle cx="4.5" cy="6" r="1.4" />
+        <circle cx="4.5" cy="12" r="1.4" />
+        <circle cx="4.5" cy="18" r="1.4" />
+      </g>
+    </svg>
+  );
+}
+
+export function TextSizeIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="26" height="24" aria-hidden="true">
+      <text x="1" y="19" font-size="17" font-weight="600" font-family="system-ui, -apple-system, sans-serif" fill="currentColor">
+        A
+      </text>
+      <text x="13" y="19" font-size="12" font-weight="600" font-family="system-ui, -apple-system, sans-serif" fill="currentColor">
+        a
+      </text>
+    </svg>
+  );
+}
+
+export function MoreIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+      <g fill="currentColor">
+        <circle cx="5" cy="12" r="1.8" />
+        <circle cx="12" cy="12" r="1.8" />
+        <circle cx="19" cy="12" r="1.8" />
       </g>
     </svg>
   );

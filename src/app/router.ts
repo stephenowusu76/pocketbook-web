@@ -3,20 +3,31 @@
 
 import { useEffect, useState } from "preact/hooks";
 
-export type Route = { name: "library" } | { name: "settings" };
+export type Route = { name: "library" } | { name: "settings" } | { name: "read"; id: string };
 
 export function parseRoute(hash: string): Route {
   const path = hash.replace(/^#\/?/, "").split(/[?#]/)[0];
-  switch (path) {
-    case "settings":
-      return { name: "settings" };
-    default:
-      return { name: "library" };
+  const [first, second] = path.split("/");
+  if (first === "settings") return { name: "settings" };
+  if (first === "read" && second) {
+    try {
+      return { name: "read", id: decodeURIComponent(second) };
+    } catch {
+      /* a malformed id: back to the library */
+    }
   }
+  return { name: "library" };
 }
 
 export function routeHref(route: Route): string {
-  return route.name === "library" ? "#/" : `#/${route.name}`;
+  switch (route.name) {
+    case "library":
+      return "#/";
+    case "settings":
+      return "#/settings";
+    case "read":
+      return `#/read/${encodeURIComponent(route.id)}`;
+  }
 }
 
 export function useRoute(): Route {

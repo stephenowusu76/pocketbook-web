@@ -1,8 +1,21 @@
 import { accessibilitySummary, authorLine, readingStatus, type BookRecord } from "../../library/model";
 import { useCoverURL } from "../covers";
+import { MoreIcon } from "./Icons";
 
-/** A cover with title, author and reading progress, for the library grid. */
-export function BookCard({ record, onOpen }: { record: BookRecord; onOpen: () => void }) {
+/** A cover with title, author and reading progress, for the library grid. Tapping it opens the
+ *  book; the ⋯ button shows its details. */
+export function BookCard({ record, onOpen, onDetails }: { record: BookRecord; onOpen: () => void; onDetails: () => void }) {
+  return (
+    <div class="book-card-wrap">
+      <BookCardButton record={record} onOpen={onOpen} />
+      <button type="button" class="book-more" onClick={onDetails} aria-label={`Details for ${record.title}`}>
+        <MoreIcon />
+      </button>
+    </div>
+  );
+}
+
+function BookCardButton({ record, onOpen }: { record: BookRecord; onOpen: () => void }) {
   const status = readingStatus(record);
   const percent = Math.round(record.progression * 100);
   return (

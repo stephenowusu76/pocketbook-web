@@ -3,8 +3,9 @@
 An offline EPUB and PDF reader as an installable web app: the web version of `../local_epub`.
 See [PLAN.md](PLAN.md) for the design, how "no internet" is enforced, and the roadmap.
 
-**Status: phases 0–3 done.** You can add EPUBs and PDFs (including password-protected PDFs),
-and search, sort and delete them, all offline; reading them comes next. `checks.html` tests, in the browser it's opened in, everything
+**Status: phases 0–4 done.** You can add EPUBs and PDFs (including password-protected PDFs),
+search, sort and delete them, and read EPUBs (pages or scroll, contents, themes, fonts, your place
+kept), all offline. Bookmarks, highlights and search come next, then reading PDFs. `checks.html` tests, in the browser it's opened in, everything
 the reader depends on: the service worker serving book files offline, the book frame and its CSP
 against a hostile book, highlights and selection, IndexedDB storage, PDF.js, and the EPUB engine.
 
@@ -14,7 +15,7 @@ against a hostile book, highlights and selection, IndexedDB storage, PDF.js, and
 |---|---|
 | `src/engine/` | The EPUB engine (`Book`, package document, TOC, links, locations, search, a strict XML parser), the ZIP reader and writer, the book file server and markup sanitiser. No DOM: runs in the page, the service worker, workers and Node |
 | `src/storage/db.ts` | IndexedDB: book files as 1 MB chunks, book records, cover thumbnails |
-| `src/reader/frame.ts` | The book frame and its link guard |
+| `src/reader/` | The EPUB reader: the page script (pagination, anchors, highlights), the controller, settings, the book frame |
 | `src/pdf/pdfjs.ts` | PDF.js, pointed at its bundled data files |
 | `src/app/` | The app (Preact): shell, routes, Library and Settings screens, dialogs, covers |
 | `src/library/` | The library: importing (duplicates, metadata, covers, PDF passwords), deleting, tidying, sorting and searching |

@@ -11,12 +11,18 @@ describe("routes", () => {
     ["#settings", "settings"],
     ["#/settings?x=1", "settings"],
     ["#/nowhere", "library"],
+    ["#/read", "library"],
+    ["#/read/", "library"],
+    ["#/read/abc-123", "read"],
+    ["#/read/%E0%A4%A", "library"],
   ])("%j is %s", (hash, name) => {
     expect(parseRoute(hash).name).toBe(name);
   });
 
   it("round-trips", () => {
-    for (const name of ["library", "settings"] as const) expect(parseRoute(routeHref({ name })).name).toBe(name);
+    for (const name of ["library", "settings"] as const) expect(parseRoute(routeHref({ name }))).toEqual({ name });
+    const read = { name: "read", id: "a b/ç" } as const;
+    expect(parseRoute(routeHref(read))).toEqual(read);
   });
 });
 

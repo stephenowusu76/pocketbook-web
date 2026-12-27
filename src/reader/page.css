@@ -1,0 +1,78 @@
+/* Base reading styles injected into every chapter (from the native app's reader.css). page.ts
+   adds the reader's theme and fonts, and sets the --lr-* layout variables. */
+
+html {
+  -webkit-text-size-adjust: 100% !important;
+  scroll-behavior: auto !important;
+}
+
+
+body {
+  overflow-wrap: break-word;
+  -webkit-hyphens: auto;
+  hyphens: auto;
+}
+
+img, svg, video {
+  max-width: 100% !important;
+  height: auto;
+}
+
+pre {
+  white-space: pre-wrap;
+}
+
+/* Scrolling: one long column of readable width. */
+html.lr-scroll body {
+  max-width: 36em !important;
+  margin: 0 auto !important;
+  padding: var(--lr-top) var(--lr-side) 5em !important;
+}
+
+/* Pages: the root element becomes a multi-column box exactly one screen tall. Columns overflow
+   sideways, one screen (one or two columns) per page, and the script scrolls between them.
+   Columns have no gap; the side margins are the body's inline padding, which every column
+   repeats. (Padding on the root instead would leave the last page unreachable: WebKit doesn't
+   count trailing padding in the scroll width.) */
+html.lr-paged {
+  box-sizing: border-box !important;
+  height: var(--lr-height) !important;
+  max-width: none !important;
+  margin: 0 !important;
+  padding: var(--lr-top) 0 var(--lr-bottom) !important;
+  /* Both: WebKit ignores a lone column-count of 1 and wouldn't paginate at all. */
+  column-count: var(--lr-columns) !important;
+  column-width: var(--lr-column-width) !important;
+  column-gap: 0 !important;
+  column-fill: auto !important;
+  overflow: hidden !important;
+}
+
+html.lr-paged body {
+  margin: 0 !important;
+  padding: 0 var(--lr-side) !important;
+  max-width: none !important;
+}
+
+html.lr-paged img,
+html.lr-paged svg,
+html.lr-paged video {
+  max-height: var(--lr-content-height) !important;
+  object-fit: contain;
+  break-inside: avoid;
+}
+
+/* Pads a two-page spread to an even number of columns so its last page can be reached. */
+#lr-virtual-column {
+  break-before: column !important;
+  height: 1px;
+}
+
+/* Highlights and the current search match (drawn by the CSS Custom Highlight API). */
+::highlight(lr-highlight) {
+  background-color: rgba(255, 204, 0, 0.42);
+}
+
+::highlight(lr-search) {
+  background-color: rgba(255, 140, 0, 0.55);
+}

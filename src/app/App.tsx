@@ -2,11 +2,22 @@ import { LibraryIcon, SettingsIcon } from "./components/Icons";
 import { useServiceWorker } from "./hooks";
 import { routeHref, useRoute, type Route } from "./router";
 import { Library } from "./screens/Library";
+import { Reader } from "./screens/Reader";
 import { Settings } from "./screens/Settings";
 
 export function App() {
   const route = useRoute();
   const { version, update } = useServiceWorker();
+
+  // Reading takes the whole screen: no tab bar.
+  if (route.name === "read") {
+    return (
+      <>
+        {update && <UpdateBanner apply={update} />}
+        <Reader key={route.id} id={route.id} />
+      </>
+    );
+  }
 
   return (
     <div class="app">

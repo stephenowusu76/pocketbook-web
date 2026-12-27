@@ -231,9 +231,42 @@ Differences from the Swift engine, by design:
 - **Left for phase 6:** describing a PDF at import reads the whole file into memory for PDF.js; the
   reader will read PDFs by range from the stored chunks.
 
-### Phase 4: EPUB reader
-Port `reader.js`: pages or scroll, swipe, tap zones and keys, table of contents, themes (Auto,
-Light, Sepia, Dark), font, size, spacing, margins, progress bar, restoring your place by anchor.
+### Phase 4: EPUB reader ✅ (done 2026-12-27)
+
+- **The page script** (`src/reader/page.ts`, `page.css`) is a near line-for-line port of the native
+  `reader.js` and `reader.css`: pagination with CSS columns (two pages side by side on wide,
+  landscape screens; lines no longer than ~36em), anchors (`"i/j/k:offset"`, the first character on
+  screen, found by binary search), restoring the same text after any re-layout, highlights and
+  search matches with the Custom Highlight API, selection reporting, keys, wheel, swipes and tap
+  zones. It runs in the app's page and works on the book frame's document from outside.
+- **The controller** (`src/reader/controller.ts`, from `ReaderModel.swift` and the web-view bridge)
+  loads each chapter through the service worker, keeps the frame hidden until the position is
+  restored (so a chapter never flashes at page 1), crosses chapter edges both ways, routes in-book
+  links (other chapters, or a fragment in this one) through the reader, and blocks links to the web
+  with a notice. Reports from a chapter being replaced are ignored, as in the native app.
+- **The Reader screen:** Library, the chapter title, **Contents** (the nested table of contents,
+  current chapter marked, or the reading order if there's none) and **Aa** (theme swatches, text
+  size, font, line spacing, margins, pages or scroll, reset) on top; progress, "Page 3 of 14 · 11
+  pages left in chapter", the percentage and previous/next chapter below. The chrome takes the
+  page's own colours. Settings (`src/reader/settings.ts`, from `ReaderSettings.swift`) are
+  remembered on this device.
+- **The place is kept:** the location is saved half a second after it changes and when the page is
+  hidden, with whole-book progress and when the book was last opened, which the library's cards and
+  "Recently Read" use.
+- **Library:** tapping an EPUB opens it; the ⋯ button on each card shows its details (with Read and
+  Delete). PDFs keep showing details until phase 6.
+- **`<noscript>`:** book pages allow scripts in their sandbox (phase 0, finding 6), so the browser
+  hides `<noscript>` content and no CSS can override it. The page script unwraps it in place, so
+  it's shown as with scripts off; the text keeps its order, so search offsets still line up.
+- **iOS:** the frame's width is pinned (`width: 1px; min-width: 100%`) so iOS Safari can't widen it
+  to fit a chapter laid out as columns.
+- **Tests:** `tests/e2e/reader.spec.ts` on a synthetic three-chapter book: page turns (taps on
+  iPhone, keys elsewhere), both chapter edges, contents, `<noscript>`, an in-book link landing on
+  its section, a web link blocked, sepia and larger text keeping the same sentence on screen,
+  scroll mode, and the place surviving the library, a reload and going offline, with no outside
+  requests; and Alice opening and jumping to Chapter I. Plus ports of `ReaderSettingsTests`.
+- **Not carried over:** the native app switches to scrolling while VoiceOver is on; a web page
+  can't tell that VoiceOver is running. Scroll mode is in Aa.
 
 ### Phase 5: Bookmarks, highlights and search
 Search in a Web Worker. Contents, bookmarks, highlights and search share one sidebar on wide

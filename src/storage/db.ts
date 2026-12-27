@@ -239,3 +239,19 @@ export async function deleteCover(id: string): Promise<void> {
   transaction.objectStore(COVERS).delete(id);
   await committed(transaction);
 }
+
+/** Saves where the reader is in a book (and that it was opened), keeping the rest of its record. */
+export async function updateBookPosition(
+  id: string,
+  position: Pick<BookRecord, "location" | "progression" | "lastOpenedAt">,
+): Promise<BookRecord | undefined> {
+  const db = await openDB();
+  const transaction = db.transaction(BOOKS, "readwrite");
+  const store = transaction.objectStore(BOOKS);
+  const record = await done(store.get(id) as IDBRequest<BookRecord | undefined>);
+  if (!record) return undefined;
+  const updated: BookRecord = { ...record, ...position };
+  store.put(updated);
+  await committed(transaction);
+  return updated;
+}

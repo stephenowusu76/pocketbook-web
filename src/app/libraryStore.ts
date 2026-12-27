@@ -109,7 +109,8 @@ class LibraryStore {
     this.channel?.postMessage("changed");
   }
 
-  private async refresh(): Promise<void> {
+  /** Reloads the list (e.g. after reading changed a book's progress). */
+  async refresh(): Promise<void> {
     this.set({ books: await this.library.list(), loaded: true });
   }
 

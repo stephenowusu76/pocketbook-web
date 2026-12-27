@@ -1,6 +1,7 @@
 import { useState } from "preact/hooks";
 import { authorLine, readingStatus, type BookRecord } from "../../library/model";
 import { formatBytes } from "../hooks";
+import { routeHref } from "../router";
 import type { ImportSummary } from "../libraryStore";
 import { Cover } from "./BookCard";
 import { Dialog } from "./Dialog";
@@ -155,11 +156,16 @@ export function BookDetails({ record, onDelete, onClose }: { record: BookRecord;
           </div>
         )}
       </dl>
-      <p class="dialog-note">Reading arrives in the next update.</p>
+      {record.format === "pdf" && <p class="dialog-note">Reading PDFs arrives in a later update.</p>}
       <div class="dialog-actions">
         <button type="button" class="button button-destructive-quiet" onClick={() => setConfirming(true)}>
           Delete Book…
         </button>
+        {record.format === "epub" && (
+          <a class="button button-secondary" href={routeHref({ name: "read", id: record.id })}>
+            Read
+          </a>
+        )}
         {/* Focus starts here, never on the destructive button. */}
         <button type="button" class="button" onClick={onClose} autofocus>
           Done
