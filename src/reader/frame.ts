@@ -2,9 +2,11 @@
 //
 // Pages are loaded from `book/<id>/<path>`, which the service worker serves from IndexedDB with a
 // CSP (see bookContentSecurityPolicy) that:
-// - sandboxes the page (`sandbox allow-same-origin`): the book's JavaScript never runs (inline,
-//   external, event handlers, javascript: links), and it can't open windows, submit forms or
-//   navigate the app;
+// - runs none of the book's JavaScript (`script-src 'none'`: inline, external, SVG, event-handler
+//   attributes, javascript: links);
+// - sandboxes the page (`sandbox allow-same-origin allow-scripts`): it can't open windows, submit
+//   forms or navigate the app. Scripts are allowed by the sandbox only so that WebKit delivers the
+//   page's events to the app's listeners; the CSP still blocks every script the book has;
 // - allows only that book's own files, so nothing is loaded from anywhere else.
 //
 // The frame deliberately has no `sandbox` attribute. WebKit doesn't let a service worker control

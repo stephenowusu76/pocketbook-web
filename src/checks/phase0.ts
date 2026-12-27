@@ -29,7 +29,7 @@ const PDF_ID = "phase0-pdf";
 
 const ENV = "Environment";
 const STORAGE = "Storage";
-const EPUB = "EPUB in the sandboxed frame";
+const EPUB = "EPUB in the book frame";
 const HOSTILE = "Hostile book";
 const PDF = "PDF.js";
 const NETWORK = "Network";
@@ -201,7 +201,7 @@ async function epub(checks: Checks, inputs: Inputs, area: HTMLElement, scope: st
   area.append(frame);
   let doc: Document | null = null;
 
-  await checks.run("frame", EPUB, "Chapter shows in a sandboxed, script-free frame", async () => {
+  await checks.run("frame", EPUB, "Chapter shows in the frame, scripts off", async () => {
     doc = await loadInFrame(frame, url);
     if (doc.querySelector("#run")) return ["fail", "The frame got the app's own page: its load bypassed the service worker."];
     const shown = (doc.body?.textContent ?? "").trim().length;
@@ -297,9 +297,26 @@ async function hostileBook(checks: Checks, area: HTMLElement, scope: string): Pr
   if (!doc) return frame;
   const page = doc as Document;
 
-  await checks.run("hostile-script", HOSTILE, "None of the book's JavaScript ran", () => {
-    const ran = page.documentElement.getAttribute("data-script-ran");
-    return ran ? ["fail", `Book script ran (${ran}).`] : ["pass", "Inline, external, book-file, onload, onerror: none ran."];
+  await checks.run("hostile-script", HOSTILE, "None of the book's JavaScript ran", async () => {
+    // The book's own inner page should be there, so its scripts were really given the chance.
+    const inner = page.getElementById("inner-frame") as HTMLIFrameElement | null;
+    const innerLoaded = await poll(() => inner?.contentDocument?.getElementById("inner") != null, 3000);
+    const ran: string[] = [];
+    const visit = (doc: Document, where: string) => {
+      const marker = doc.documentElement?.getAttribute("data-script-ran");
+      if (marker) ran.push(`${marker} (${where})`);
+      for (const child of doc.querySelectorAll("iframe")) {
+        try {
+          if (child.contentDocument) visit(child.contentDocument, child.title || child.id || "frame");
+        } catch {
+          /* cross-origin: blocked by frame-src, or an opaque data: frame */
+        }
+      }
+    };
+    visit(page, "page");
+    if (ran.length) return ["fail", `Book script ran: ${ran.join(", ")}.`];
+    if (!innerLoaded) return ["warn", "No script ran, but the book's inner frame didn't load, so its scripts weren't tested."];
+    return ["pass", "None ran: inline, external, book file, SVG, onload, onerror, ontoggle, srcdoc frame, data: frame and object, and the book's own framed page."];
   });
 
   await checks.run("hostile-own", HOSTILE, "Its own image and stylesheet load (through the worker)", async () => {

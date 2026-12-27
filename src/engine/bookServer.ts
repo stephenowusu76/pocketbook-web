@@ -13,17 +13,25 @@ export const BOOK_PATH = "book/";
 export type LoadBook = (id: string) => Promise<ByteSource | undefined>;
 
 /**
- * The CSP for one book's pages: only that book's own files, inline styles and data: URLs.
+ * The CSP for one book's pages: only that book's own files, inline styles and data: URLs, and no
+ * scripts.
  *
- * `sandbox allow-same-origin` sandboxes the page from the response itself: no scripts, popups,
- * forms, plugins or top-level navigation, but still same-origin so the app's reader code can
- * reach in. It has to come from here, not an iframe `sandbox` attribute, because WebKit won't let
- * a service worker control a frame sandboxed without scripts: its loads would bypass this worker.
+ * - `script-src 'none'` is what stops the book's JavaScript: <script> elements (inline, external,
+ *   SVG), inline `on…` handlers and `javascript:` URLs. Frames inside the page (srcdoc, the book's
+ *   own pages) inherit or carry the same policy.
+ * - `sandbox allow-same-origin allow-scripts` adds the rest of the sandbox (no popups, forms,
+ *   modals, downloads or navigating the app) while staying same-origin, so the app's reader code
+ *   can reach in. It has to allow scripts: WebKit doesn't deliver any event in a script-disabled
+ *   document, even to listeners the app adds from outside, and the reader needs those events for
+ *   taps, links and selection (phase 0, on a real iPhone). The CSP above still runs none of the
+ *   book's.
+ * - The sandbox comes from here rather than an iframe `sandbox` attribute because WebKit won't let
+ *   a service worker control a frame sandboxed by attribute without `allow-scripts`.
  */
 export function bookContentSecurityPolicy(bookBase: string): string {
   const self = bookBase; // e.g. https://host/app/book/<id>/ (a path prefix)
   return [
-    "sandbox allow-same-origin",
+    "sandbox allow-same-origin allow-scripts",
     `default-src ${self} data:`,
     "script-src 'none'",
     `style-src ${self} data: 'unsafe-inline'`,

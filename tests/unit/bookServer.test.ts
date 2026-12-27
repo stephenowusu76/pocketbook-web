@@ -26,6 +26,8 @@ describe("BookServer", () => {
     expect(csp).toContain("default-src https://reader.example/app/book/b1/ data:");
     expect(csp).toContain("script-src 'none'");
     expect(csp).toContain("connect-src 'none'");
+    expect(csp).toContain("sandbox allow-same-origin allow-scripts");
+    expect(csp).not.toMatch(/allow-(popups|forms|top-navigation|modals|downloads)/);
     expect(response.headers.get("X-DNS-Prefetch-Control")).toBe("off");
     expect(await response.text()).toContain("Hi");
   });

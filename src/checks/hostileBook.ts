@@ -9,6 +9,15 @@ export const HOSTILE_CHAPTER = "OEBPS/hostile.xhtml";
 
 const remote = (name: string, path = "/") => `https://${name}.${HOSTILE_HOST}${path}`;
 const mark = (how: string) => `document.documentElement.setAttribute('data-script-ran','${how}')`;
+/** From a frame inside the page: mark the page itself. */
+const markParent = (how: string) => `parent.document.documentElement.setAttribute('data-script-ran','${how}')`;
+const escape = (markup: string) => markup.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+/** A page in the same book, framed by the hostile page, with scripts of its own. */
+const inner = `<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Inner frame</title>
+<script>${markParent("inner-frame")}; ${mark("inner-frame")}</script></head>
+<body onload="${markParent("inner-onload")}"><p id="inner">Inner frame from the same book.</p></body></html>`;
 
 const chapter = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE html>
@@ -47,6 +56,12 @@ body { font-family: remote, serif; background-image: url("${remote("bg", "/bg.pn
 <audio src="${remote("audio", "/a.mp3")}" preload="auto"></audio>
 <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><image href="${remote("svg", "/i.png")}" width="10" height="10"/></svg>
 <form action="${remote("form")}" method="post"><input name="q" value="x"/><button type="submit">Submit</button></form>
+<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><script type="text/javascript">${mark("svg-script")}</script></svg>
+<details open="open" ontoggle="${mark("ontoggle")}"><summary>details</summary>x</details>
+<iframe id="inner-frame" title="inner frame" src="inner.xhtml"></iframe>
+<iframe id="srcdoc-frame" title="srcdoc frame" srcdoc="${escape(`<script>${markParent("srcdoc")}</script><p>srcdoc</p>`)}"></iframe>
+<iframe title="data frame" src="data:text/html,${encodeURIComponent(`<script>${mark("data-frame")}</script>`)}"></iframe>
+<object type="text/html" data="data:text/html,${encodeURIComponent(`<script>${mark("data-object")}</script>`)}"></object>
 </body>
 </html>`;
 
@@ -59,6 +74,7 @@ const opf = `<?xml version="1.0" encoding="UTF-8"?>
 <item id="c" href="hostile.xhtml" media-type="application/xhtml+xml"/>
 <item id="js" href="evil.js" media-type="text/javascript"/>
 <item id="css" href="local.css" media-type="text/css"/>
+<item id="inner" href="inner.xhtml" media-type="application/xhtml+xml"/>
 <item id="png" href="pixel.png" media-type="image/png"/>
 </manifest>
 <spine><itemref idref="c"/></spine>
@@ -82,6 +98,7 @@ export function makeHostileEPUB(): Promise<Uint8Array<ArrayBuffer>> {
     { path: "OEBPS/content.opf", data: opf, deflate: true },
     { path: HOSTILE_CHAPTER, data: chapter, deflate: true },
     { path: "OEBPS/evil.js", data: `${mark("book-script")};` },
+    { path: "OEBPS/inner.xhtml", data: inner, deflate: true },
     { path: "OEBPS/local.css", data: "#text { outline: 1px solid rgb(4, 5, 6); }" },
     { path: "OEBPS/pixel.png", data: PIXEL_PNG },
   ]);

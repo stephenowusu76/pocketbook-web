@@ -50,8 +50,12 @@ The native app's original plan turned the PWA down for three reasons. Where each
 4. **Every book response carries a CSP** that allows only that book's own files (a path-limited
    source, `…/book/<id>/`), inline styles and `data:`; `script-src 'none'`, `connect-src 'none'`,
    `object-src 'none'`, `form-action 'none'`, `base-uri` the book.
-5. **The book page is sandboxed by that same CSP** (`sandbox allow-same-origin`): no scripts of any
-   kind, no popups, no forms, no top-level navigation.
+5. **The book's JavaScript is stopped by that same CSP** (`script-src 'none'`: script elements,
+   inline, external and SVG, `on…` attributes, `javascript:` links, and frames inside the page,
+   which inherit or carry the policy), **and the page is sandboxed by it**
+   (`sandbox allow-same-origin allow-scripts`): no popups, forms, modals, downloads or navigating
+   the app. The sandbox has to allow scripts so that WebKit delivers the page's events to the
+   app's listeners (phase 0, finding 6); the CSP still runs none of the book's.
 6. **The service worker strips `<meta http-equiv="refresh">` and network-hint `<link>`s**
    (dns-prefetch, preconnect, prefetch, prerender, preload), which some browsers act on outside
    CSP, and sends `X-DNS-Prefetch-Control: off`.
@@ -98,18 +102,32 @@ local server.
 4. **The service worker's cache lookups must ignore `Vary`.** Vite's preview sends `Vary: Origin`,
    module scripts are requested with an `Origin` header, the precache requests weren't, and the
    offline reload in Chromium got no JS or CSS.
-5. **Confirmed working:** the app page can style the book page, draw Custom Highlight API
+6. **On a real iPhone, a script-disabled book page delivers no events at all**, not even to
+   listeners the app adds from outside the frame ("Events in the book page reach the app" failed on
+   iOS Safari 27.2; desktop WebKit under Playwright does deliver them, so only the device showed
+   it). The reader needs those events for link taps, page-turn taps, swipes and selection.
+   **Fix:** the CSP sandbox allows scripts (`sandbox allow-same-origin allow-scripts`) and
+   `script-src 'none'` blocks every script the book has. The hostile book now also tries an SVG
+   script, `ontoggle`, a `srcdoc` frame, a `data:` frame and object, and a framed page of its own
+   with scripts; the check looks for a script marker in every frame it can reach, and catches them
+   when the policy is weakened. Phase 4 consequence: with scripting "on", `<noscript>` content is
+   hidden, so the reader unwraps it.
+7. **Confirmed working:** the app page can style the book page, draw Custom Highlight API
    highlights in it (checked by pixel), read the selection (the `selectionchange` event reaches the
    app's listener), and catch link taps before the browser follows them. PDF.js renders, lays out
    its text layer and finds web links, offline. `DecompressionStream("deflate-raw")`,
    `crypto.subtle`, module workers and the Highlight API are present in both engines.
 
-**On a real iPhone (iOS Safari 27.2, in a tab, 2026-12-27):** everything passed with a
+**On a real iPhone (iOS Safari 27.2, 2026-12-27), first run, in a tab:** everything passed with a
 5.8 MB, 1,317-file EPUB, except the CSP check, which then relied on violation events and got
 none. The page was demonstrably under the CSP (its `sandbox` directive kept every script off), so
 the checks were changed: the CSP is now tested by effect (finding 3), and a new check confirms
 that events in the book page reach the app's listeners, which the reader's link catching and
 selection depend on.
+
+**Second run, from the Home Screen:** persistent storage granted; an 8 MB EPUB stored, served and
+shown; the CSP kept out an image, stylesheet and page from outside the book's folder (and again
+delivered no violation events); no outside loads. One failure: events (finding 6), now fixed.
 
 **Still to do:** rerun on the iPhone, added to the Home Screen, then again in
 Airplane Mode, and connect Safari's Web Inspector from the Mac to watch its network tab. That
