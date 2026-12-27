@@ -39,6 +39,7 @@ npm test            # unit tests
 npm run e2e         # builds, serves the build, runs the checks page in Chromium, WebKit and iPhone emulation
 npm run build       # typecheck + production build into dist/ (with the page CSP and sw.js)
 npm run preview     # serve dist/ on http://localhost:4173
+PB_URL=https://stephenowusu76.github.io/pocketbook-web/ npm run e2e   # the same tests against the live site
 ```
 
 `npm run build` copies PDF.js's data files and the sample books into `public/` first (git-ignored).

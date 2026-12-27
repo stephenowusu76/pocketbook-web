@@ -20,9 +20,10 @@ const MAY_WARN = new Set(["persist"]);
  * aborted, so a leak fails the test without reaching a real server. Loads the page's CSP blocks
  * never get this far (Chromium still fires a `request` event for them, failed with "csp").
  */
-async function watchNetwork(context: BrowserContext): Promise<string[]> {
+async function watchNetwork(context: BrowserContext, appOrigin: string): Promise<string[]> {
   const outside: string[] = [];
-  const isLocal = (url: string) => /^(data|blob|about):/.test(url) || ["localhost", "127.0.0.1"].includes(new URL(url).hostname);
+  const isLocal = (url: string) =>
+    /^(data|blob|about):/.test(url) || ["localhost", "127.0.0.1"].includes(new URL(url).hostname) || new URL(url).origin === appOrigin;
   await context.route(
     (url) => !isLocal(url.href),
     (route) => {
@@ -75,7 +76,8 @@ function countHighlightPixels(png: Buffer): number {
 }
 
 test("phase 0 checks pass online, then offline, with no outside requests", async ({ page, context }, testInfo) => {
-  const outside = await watchNetwork(context);
+  // The app's own host (localhost, or the deployed site with PB_URL) is the only one allowed.
+  const outside = await watchNetwork(context, new URL(testInfo.project.use.baseURL!).origin);
 
   // --- Online, first visit: the worker installs and caches the app.
   await page.goto("./");
