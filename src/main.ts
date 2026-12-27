@@ -1,6 +1,7 @@
 import "./checks/checks.css";
 import { runPhase0 } from "./checks/phase0";
 import { Checks, render } from "./checks/runner";
+import { runningVersion, watchForUpdates } from "./updates";
 
 registerServiceWorker();
 
@@ -70,5 +71,25 @@ function registerServiceWorker(): void {
   const register = import.meta.env.DEV
     ? navigator.serviceWorker.register("/src/sw.ts", { type: "module", scope: "/" })
     : navigator.serviceWorker.register("./sw.js", { scope: "./" });
-  register.catch((error) => console.error("service worker registration failed", error));
+  register
+    .then((registration) => {
+      watchForUpdates(registration, showUpdateBanner);
+      void showVersion();
+      navigator.serviceWorker.addEventListener("controllerchange", () => void showVersion());
+    })
+    .catch((error) => console.error("service worker registration failed", error));
+}
+
+async function showVersion(): Promise<void> {
+  const version = await runningVersion();
+  document.getElementById("version")!.textContent = version ? `Version ${version}` : "";
+}
+
+function showUpdateBanner(apply: () => void): void {
+  const banner = document.getElementById("update")!;
+  banner.hidden = false;
+  banner.querySelector("button")!.onclick = () => {
+    banner.querySelector("button")!.disabled = true;
+    apply();
+  };
 }

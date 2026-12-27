@@ -17,9 +17,14 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   </head>
   <body>
+    <div id="update" class="update" role="status" hidden>
+      <span>A new version is ready.</span>
+      <button type="button">Update now</button>
+    </div>
     <header>
       <h1>PocketBook</h1>
       <p>Phase 0 checks: does this browser do everything the offline reader needs?</p>
+      <p id="version" class="version"></p>
     </header>
 
     <main>

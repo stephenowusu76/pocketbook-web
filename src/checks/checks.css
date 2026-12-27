@@ -215,3 +215,24 @@ figcaption {
   color: transparent;
   transform-origin: 0 0;
 }
+
+.version {
+  font: 0.8rem ui-monospace, monospace;
+}
+
+.update {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 10px 12px;
+  margin-bottom: 16px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: var(--surface);
+  font-weight: 600;
+}
+
+.update[hidden] {
+  display: none;
+}

@@ -122,8 +122,11 @@ spine), TOC (nav.xhtml, toc.ncx), safe href resolution, cover, search. Port its 
 the same fixture books, including `RobustnessTests` (fuzzing, entity bombs, deep nesting).
 
 ### Phase 2: App shell and installing
-Preact; manifest and icons (done in phase 0); the update flow (a new version waits until you tap
-**Update**); offline-first launch; the checks page moves to `checks.html`.
+Preact; offline-first launch; the checks page moves to `checks.html`. Done early, in phase 0:
+manifest and icons, and the update flow (`src/updates.ts`): a new version installs in the
+background, waits, and is switched to only when you tap **Update now**; the page asks the host
+for a newer version each time it opens. Phase 0 needed it because an updated worker otherwise
+waits until every page using the old one is closed, which a reload doesn't do.
 
 ### Phase 3: Library
 Import with the file picker and drag-and-drop; duplicate check by
