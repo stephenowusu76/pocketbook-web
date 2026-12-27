@@ -1,0 +1,165 @@
+# PocketBook (web): Plan
+
+Goal: the same offline EPUB and PDF reader as the native app in `../local_epub`, as an installable
+**progressive web app**: one codebase for iPhone, Mac and anything else with a modern browser, with
+no Xcode, no 7-day re-signing and no renewal script. Your books, progress and highlights never
+leave the device.
+
+---
+
+## 1. Approach
+
+**Vite + TypeScript, a service worker that caches the whole app, and no runtime dependencies
+except PDF.js** (bundled, never loaded from a CDN). UI framework: Preact, added in phase 2; phase 0
+is plain TypeScript.
+
+The native app's original plan turned the PWA down for three reasons. Where each stands:
+
+| Concern | Where it stands | How we handle it |
+|---|---|---|
+| **Storage eviction** | Safari's 7-day limit on script-written storage doesn't apply to Home Screen apps; `navigator.storage.persist()` asks the browser to keep the data. | Install to the Home Screen, ask for persistent storage, and build **Backup / Restore** early (it doubles as moving a library between devices). |
+| **File access** | Import with the file picker and drag-and-drop works everywhere. Safari has no "Open in PocketBook" from Files or the share sheet. | The **+** button, and drag-and-drop on the Mac. |
+| **Locking it down** | Not enforced by the OS as on native. The browser fetches the app from an HTTPS host once and checks it for updates now and then. | Strict CSPs, book pages sandboxed by their response headers, every book file served by the service worker (§2). No data about you or your books ever leaves the device. The only requests are for the app's own files. |
+
+### How the native app maps across
+
+| local_epub (Swift) | pocket_book (web) |
+|---|---|
+| `EPUBCore` ZIP reader (Compression.framework) | `src/engine/zip.ts`: same limits and checks, browser's `DecompressionStream("deflate-raw")`, reads only the byte ranges it needs |
+| `XMLTree` / `HTMLEntities` | `DOMParser` in the page (service workers have none), HTML parsing as fallback |
+| `Container`, `PackageDocument`, `TOCParser`, `Href`, `Search` | Ported almost line for line (phase 1) |
+| `epub://` scheme handler with CSP | `src/engine/bookServer.ts` in the service worker: `book/<id>/<path>` from IndexedDB, CSP on every response |
+| WKWebView, book JS off, reader in the "client world" | A same-origin iframe whose page arrives sandboxed (`sandbox allow-same-origin` in its CSP); the reader code runs in the app page and works on the frame's document |
+| `reader.js` | Reused mostly as is; the `webkit.messageHandlers` bridge becomes function calls |
+| SwiftData (`BookRecord`, `Annotation`) | IndexedDB; same data model and `"i/j/k:offset"` anchors |
+| PDFKit | PDF.js with its data files bundled; no scripting engine |
+| Keychain for PDF passwords | No equivalent: asked on open, with an optional "Remember on this device" (decision 4) |
+| SHA-256 duplicate check | `crypto.subtle.digest` |
+| `design/app-icon.svg` | Same file, rendered to PNG by `npm run icons` |
+
+---
+
+## 2. How "no internet" is enforced
+
+1. **The app makes no requests except for its own files.** Page CSP (production builds):
+   `default-src 'self'; connect-src 'self'; script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; form-action 'none'; …`.
+   `'wasm-unsafe-eval'` is for PDF.js's WebAssembly image decoders; JavaScript `eval` stays off.
+2. **The service worker caches every app file at install** and answers from the cache, so after
+   the first visit nothing is fetched. It never handles or forwards a request for another origin.
+3. **Book files come only from the service worker**, out of IndexedDB, at `book/<id>/<path>`.
+4. **Every book response carries a CSP** that allows only that book's own files (a path-limited
+   source, `…/book/<id>/`), inline styles and `data:`; `script-src 'none'`, `connect-src 'none'`,
+   `object-src 'none'`, `form-action 'none'`, `base-uri` the book.
+5. **The book page is sandboxed by that same CSP** (`sandbox allow-same-origin`): no scripts of any
+   kind, no popups, no forms, no top-level navigation.
+6. **The service worker strips `<meta http-equiv="refresh">` and network-hint `<link>`s**
+   (dns-prefetch, preconnect, prefetch, prerender, preload), which some browsers act on outside
+   CSP, and sends `X-DNS-Prefetch-Control: off`.
+7. **The reader catches every link click** in the frame; a link leaving the book is never followed.
+8. **PDF.js** gets its character maps, fonts, colour profile and decoders from the app's own files;
+   its JavaScript engine (QuickJS) is not shipped. Web links in PDFs are found and caught (phase 6).
+9. **App updates** are fetched only when you tap Update (phase 2). The browser still checks `sw.js`
+   on the host now and then; that request carries nothing about you or your books.
+
+---
+
+## 3. Phases
+
+### Phase 0: Setup and risk checks ✅ (automated) · iPhone on-device run pending
+
+A checks page (`index.html` for now) runs every risky assumption in the browser it's opened in
+and shows pass/fail, with a **Copy report** button for sending results from a phone. The Playwright
+test runs it in Chromium, desktop WebKit (Safari's engine) and an emulated iPhone, first online,
+then offline from the cache, and fails if any request reaches the network for anything but the
+local server.
+
+**Results (2026-12-27):** everything passes in all three, online and offline. What it found:
+
+1. **WebKit won't let a service worker control a frame sandboxed without `allow-scripts`.** With
+   `<iframe sandbox="allow-same-origin">` the chapter was requested from the server (the preview
+   server answered with the app's own page; a static host would 404). Chromium was fine.
+   **Fix:** no `sandbox` attribute; the sandbox comes with the response instead
+   (`Content-Security-Policy: sandbox allow-same-origin`). WebKit decides on service worker control
+   from the attribute, so the frame stays controlled, and the page is still sandboxed: the hostile
+   book's inline, external, book-file, `onload`, `onerror` and `javascript:` scripts all stay off.
+   Tested alternatives: `blob:` frames aren't controlled in either engine; `srcdoc` is, but parses
+   XHTML as HTML.
+2. **WebKit can't store Blobs in IndexedDB in private/ephemeral sessions** ("Error preparing
+   Blob/File data to be stored in object store"); normal profiles can. **Fix:** books are stored
+   as 1 MB ArrayBuffer chunks (`src/storage/db.ts`), which work everywhere and give random access,
+   so a large book or PDF never has to be read whole.
+3. **Resource timing lists loads the CSP blocked** (Chromium records them, and fires Playwright
+   `request` events failed with "csp"). So the in-page check proves the policy instead: remote
+   image, stylesheet and frame probes added to the hostile page must each raise a CSP violation.
+   The Playwright test counts only requests that reach the network layer.
+4. **The service worker's cache lookups must ignore `Vary`.** Vite's preview sends `Vary: Origin`,
+   module scripts are requested with an `Origin` header, the precache requests weren't, and the
+   offline reload in Chromium got no JS or CSS.
+5. **Confirmed working:** the app page can style the book page, draw Custom Highlight API
+   highlights in it (checked by pixel), read the selection (the `selectionchange` event reaches the
+   app's listener), and catch link taps before the browser follows them. PDF.js renders, lays out
+   its text layer and finds web links, offline. `DecompressionStream("deflate-raw")`,
+   `crypto.subtle`, module workers and the Highlight API are present in both engines.
+
+**Still to do:** run the checks page on a real iPhone, added to the Home Screen, then again in
+Airplane Mode, and connect Safari's Web Inspector from the Mac to watch its network tab. That
+needs the GitHub Pages deployment (decision 1). Persistent storage is only granted to installed apps, so that
+check warns in a browser tab.
+
+### Phase 1: Engine
+Port the rest of `EPUBCore` to `src/engine/`: container, package document (metadata, manifest,
+spine), TOC (nav.xhtml, toc.ncx), safe href resolution, cover, search. Port its tests to Vitest on
+the same fixture books, including `RobustnessTests` (fuzzing, entity bombs, deep nesting).
+
+### Phase 2: App shell and installing
+Preact; manifest and icons (done in phase 0); the update flow (a new version waits until you tap
+**Update**); offline-first launch; the checks page moves to `checks.html`.
+
+### Phase 3: Library
+Import with the file picker and drag-and-drop; duplicate check by
+SHA-256; covers; sort (recent, title, author), search, delete; cards with progress, "new",
+"finished". Book records in their own IndexedDB store.
+
+### Phase 4: EPUB reader
+Port `reader.js`: pages or scroll, swipe, tap zones and keys, table of contents, themes (Auto,
+Light, Sepia, Dark), font, size, spacing, margins, progress bar, restoring your place by anchor.
+
+### Phase 5: Bookmarks, highlights and search
+Search in a Web Worker. Contents, bookmarks, highlights and search share one sidebar on wide
+screens and a sheet on phones.
+
+### Phase 6: PDF reader
+PDF.js reading by range from the stored chunks (`PDFDataRangeTransport`), pages or scroll, two pages
+side by side on wide screens, slider, Go to Page, outline or thumbnails, zoom, Dark Pages, bookmarks,
+highlights as page + character range, web links caught and shown, never opened. PDF.js's own text
+layer styles.
+
+### Phase 7: Backup, hardening, release
+Backup / Restore (a `.pocketbook` zip: library JSON plus book files, written with
+`src/engine/zipWriter.ts`); a VoiceOver pass; the no-network Playwright test extended to reading an
+EPUB and a PDF end to end; deploy.
+
+---
+
+## 4. Decisions
+
+Made on 2026-12-27:
+
+1. **Hosting: GitHub Pages**, deployed by `.github/workflows/deploy.yml` on every push to `main`
+   (unit tests, then the build). The app lives at `https://<user>.github.io/<repo>/`; it uses
+   relative URLs, so the sub-path needs no configuration. Pages can't set response headers, so the
+   app's CSP is a `<meta>` tag; the book CSP comes from the service worker, so it's unaffected.
+2. **A new app alongside the native one.** `local_epub` stays as it is. Sharing a backup format
+   between the two is not planned; it can be revisited in phase 7.
+3. **Target browser: Safari** (iPhone Home Screen first, then Mac). WebKit is the reference engine:
+   every feature must pass the WebKit and iPhone Playwright projects. Chromium stays in the test
+   matrix as a second opinion but is best-effort. In practice:
+   - Safari-only gaps don't need workarounds for other browsers (e.g. no File Handling / "Open
+     With"; import is the + button and drag-and-drop).
+   - The reader's font list can be the native app's (New York, San Francisco, Georgia, Charter,
+     Iowan Old Style, Palatino), all of which ship with iOS and macOS.
+4. **PDF passwords: "Remember on this device" is allowed.** Phase 6 asks for the password when a
+   protected PDF is imported or opened, with a "Remember on this device" switch (off by default).
+   A remembered password is kept in IndexedDB with the book's record and deleted with the book.
+   It's stored unencrypted: anyone with access to this browser profile could read it. The password
+   prompt says so, and Settings gets a "Forget saved PDF passwords" button.

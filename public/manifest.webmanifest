@@ -1,0 +1,18 @@
+{
+  "name": "PocketBook",
+  "short_name": "PocketBook",
+  "description": "An offline EPUB and PDF reader. Your books never leave this device.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#2B4673",
+  "theme_color": "#2B4673",
+  "categories": ["books"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

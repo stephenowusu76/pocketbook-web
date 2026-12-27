@@ -1,0 +1,58 @@
+# PocketBook (web)
+
+An offline EPUB and PDF reader as an installable web app: the web version of `../local_epub`.
+See [PLAN.md](PLAN.md) for the design, how "no internet" is enforced, and the roadmap.
+
+**Status: phase 0.** The app is currently a checks page that tests, in the browser it's opened in,
+everything the reader depends on: the service worker serving book files offline, the sandboxed
+book frame, the CSP against a hostile book, highlights and selection, IndexedDB storage and PDF.js.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `src/engine/` | ZIP reader and writer, CRC-32, media types, the book file server and markup sanitiser (no DOM; runs in the page and the service worker) |
+| `src/storage/db.ts` | IndexedDB: book files as 1 MB chunks |
+| `src/reader/frame.ts` | The book frame and its link guard |
+| `src/pdf/pdfjs.ts` | PDF.js, pointed at its bundled data files |
+| `src/sw.ts` | Service worker: offline cache and `book/<id>/<path>` |
+| `src/checks/` | The phase 0 checks page, including the hostile test book |
+| `tests/unit/` | Vitest: ZIP (real books, bombs, corruption, fuzzing), book server, sanitiser, storage |
+| `tests/e2e/` | Playwright: the checks page in Chromium, WebKit and iPhone emulation, online then offline, failing on any outside request |
+| `tests/fixtures/` | The native app's Gutenberg EPUBs, and `sample.pdf` |
+| `design/`, `scripts/` | App icon source; icon, sample-PDF and public-assets scripts |
+
+## Setup
+
+Needs Node 22 or later.
+
+```sh
+npm install
+npx playwright install chromium webkit   # for the end-to-end tests and icon rendering
+```
+
+## Develop, test, build
+
+```sh
+npm run dev         # Vite dev server; the service worker serves book files, app files come from Vite
+npm test            # unit tests
+npm run e2e         # builds, serves the build, runs the checks page in Chromium, WebKit and iPhone emulation
+npm run build       # typecheck + production build into dist/ (with the page CSP and sw.js)
+npm run preview     # serve dist/ on http://localhost:4173
+```
+
+`npm run build` copies PDF.js's data files and the sample books into `public/` first (git-ignored).
+`npm run icons` re-renders `public/icons/` from `design/app-icon.svg`.
+
+## Running the checks on an iPhone
+
+Service workers need HTTPS (or localhost), so this uses the GitHub Pages deployment. Every push
+to `main` runs `.github/workflows/deploy.yml`: unit tests, build, publish. Then:
+
+1. Open `https://<user>.github.io/<repo>/` in Safari, tap **Run checks**.
+2. Share → **Add to Home Screen**, open it from there, run the checks again.
+3. Turn on Airplane Mode, open it from the Home Screen, run them again.
+4. Tap **Copy report** and paste the result back.
+
+To watch its network traffic, connect the phone to the Mac, turn on Settings → Apps → Safari →
+Advanced → Web Inspector, then use Safari on the Mac: Develop → your iPhone → PocketBook.

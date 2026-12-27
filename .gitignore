@@ -1,0 +1,9 @@
+.DS_Store
+node_modules/
+dist/
+# Copied in by scripts/prepare-public.mjs
+public/pdfjs/
+public/samples/
+# Playwright output
+test-results/
+playwright-report/
