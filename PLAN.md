@@ -69,7 +69,7 @@ The native app's original plan turned the PWA down for three reasons. Where each
 
 ## 3. Phases
 
-### Phase 0: Setup and risk checks ✅ (automated) · iPhone on-device run pending
+### Phase 0: Setup and risk checks ✅ (done 2026-12-27, including on a real iPhone)
 
 A checks page (`index.html` for now) runs every risky assumption in the browser it's opened in
 and shows pass/fail, with a **Copy report** button for sending results from a phone. The Playwright
@@ -129,10 +129,12 @@ selection depend on.
 shown; the CSP kept out an image, stylesheet and page from outside the book's folder (and again
 delivered no violation events); no outside loads. One failure: events (finding 6), now fixed.
 
-**Still to do:** rerun on the iPhone, added to the Home Screen, then again in
-Airplane Mode, and connect Safari's Web Inspector from the Mac to watch its network tab. That
-needs the GitHub Pages deployment (decision 1). Persistent storage is only granted to installed apps, so that
-check warns in a browser tab.
+**Third run, from the Home Screen, online and then in Airplane Mode (version `61fadebe420f`):**
+every check passed in both, including the two done by hand: a tap on the hostile page's external
+link was caught and the frame stayed on the book, and a selection in the book page reached the
+app through the `selectionchange` event. CSP violation events were now delivered too, which
+confirms finding 6: they had been missing for the same reason. The update banner moved the
+installed app from `908b90482fd7` to the new version.
 
 ### Phase 1: Engine
 Port the rest of `EPUBCore` to `src/engine/`: container, package document (metadata, manifest,
