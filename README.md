@@ -3,8 +3,8 @@
 An offline EPUB and PDF reader as an installable web app: the web version of `../local_epub`.
 See [PLAN.md](PLAN.md) for the design, how "no internet" is enforced, and the roadmap.
 
-**Status: phases 0–2 done.** The app shell is in place (Library, Settings, updates, offline);
-adding and reading books come next. `checks.html` tests, in the browser it's opened in, everything
+**Status: phases 0–3 done.** You can add EPUBs and PDFs (including password-protected PDFs),
+and search, sort and delete them, all offline; reading them comes next. `checks.html` tests, in the browser it's opened in, everything
 the reader depends on: the service worker serving book files offline, the book frame and its CSP
 against a hostile book, highlights and selection, IndexedDB storage, PDF.js, and the EPUB engine.
 
@@ -13,16 +13,17 @@ against a hostile book, highlights and selection, IndexedDB storage, PDF.js, and
 | Path | What |
 |---|---|
 | `src/engine/` | The EPUB engine (`Book`, package document, TOC, links, locations, search, a strict XML parser), the ZIP reader and writer, the book file server and markup sanitiser. No DOM: runs in the page, the service worker, workers and Node |
-| `src/storage/db.ts` | IndexedDB: book files as 1 MB chunks |
+| `src/storage/db.ts` | IndexedDB: book files as 1 MB chunks, book records, cover thumbnails |
 | `src/reader/frame.ts` | The book frame and its link guard |
 | `src/pdf/pdfjs.ts` | PDF.js, pointed at its bundled data files |
-| `src/app/` | The app (Preact): shell, routes, Library and Settings screens |
+| `src/app/` | The app (Preact): shell, routes, Library and Settings screens, dialogs, covers |
+| `src/library/` | The library: importing (duplicates, metadata, covers, PDF passwords), deleting, tidying, sorting and searching |
 | `src/shell/` | The service worker from the page's side: registration, version, updates |
 | `src/sw.ts` | Service worker: offline cache and `book/<id>/<path>` |
 | `src/checks/` | The device checks page (`checks.html`), including the hostile test book |
 | `tests/unit/` | Vitest: the engine (ported from the native app's tests), ZIP, robustness fuzzing, book server, sanitiser, storage |
 | `tests/e2e/` | Playwright in Chromium, WebKit and iPhone emulation: the checks page online then offline (failing on any outside request), the update flow, and engine/browser text parity |
-| `tests/fixtures/` | The native app's Gutenberg EPUBs, and `sample.pdf` |
+| `tests/fixtures/` | The native app's Gutenberg EPUBs, and the generated test PDFs (`sample.pdf`, `protected.pdf`, `Quarterly_Report.pdf`) |
 | `design/`, `scripts/` | App icon source; icon, sample-PDF and public-assets scripts |
 
 ## Setup

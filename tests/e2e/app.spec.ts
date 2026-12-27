@@ -8,11 +8,11 @@ test("the app shell works online and offline, with no outside requests", async (
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
 
-  // Library, empty for now.
+  // Library, empty.
   await page.goto("./");
   await page.waitForFunction(() => navigator.serviceWorker?.controller != null);
   await expect(page.getByRole("heading", { level: 1, name: "Library" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Your library is empty" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No books yet" })).toBeVisible();
   const tabs = page.getByRole("navigation", { name: "Sections" });
   await expect(tabs.getByRole("link", { name: "Library" })).toHaveAttribute("aria-current", "page");
 

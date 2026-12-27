@@ -6,15 +6,25 @@
 //
 //   files:  id → { size, chunkSize, chunkCount, type }
 //   chunks: [id, index] → ArrayBuffer
+//   books:  id → BookRecord (index: contentHash)        version 2, phase 3
+//   covers: id → { bytes: ArrayBuffer, type }            version 2, phase 3
 //
-// Book records, annotations and settings get their own stores in phase 3.
+// A book's file, record and cover share its id.
 
 import type { ByteSource } from "../engine/source";
+import type { BookRecord } from "../library/model";
 
 const NAME = "pocketbook";
-const VERSION = 1;
+const VERSION = 2;
 const FILES = "files";
 const CHUNKS = "chunks";
+const BOOKS = "books";
+const COVERS = "covers";
+
+export interface StoredCover {
+  bytes: ArrayBuffer;
+  type: string;
+}
 export const CHUNK_SIZE = 1024 * 1024;
 
 interface FileMeta {
@@ -22,6 +32,8 @@ interface FileMeta {
   chunkSize: number;
   chunkCount: number;
   type: string;
+  /** When it was stored (ms since 1970); absent for files stored before phase 3. */
+  storedAt?: number;
 }
 
 let opening: Promise<IDBDatabase> | undefined;
@@ -33,6 +45,10 @@ export function openDB(): Promise<IDBDatabase> {
       const db = request.result;
       if (!db.objectStoreNames.contains(FILES)) db.createObjectStore(FILES);
       if (!db.objectStoreNames.contains(CHUNKS)) db.createObjectStore(CHUNKS);
+      if (!db.objectStoreNames.contains(BOOKS)) {
+        db.createObjectStore(BOOKS, { keyPath: "id" }).createIndex("contentHash", "contentHash", { unique: false });
+      }
+      if (!db.objectStoreNames.contains(COVERS)) db.createObjectStore(COVERS);
     };
     request.onsuccess = () => {
       const db = request.result;
@@ -92,7 +108,7 @@ export async function putFile(id: string, file: Blob): Promise<void> {
     transaction.objectStore(CHUNKS).put(chunk, [id, index]);
     await committed(transaction);
   }
-  const meta: FileMeta = { size: file.size, chunkSize: CHUNK_SIZE, chunkCount, type: file.type };
+  const meta: FileMeta = { size: file.size, chunkSize: CHUNK_SIZE, chunkCount, type: file.type, storedAt: Date.now() };
   const transaction = db.transaction(FILES, "readwrite");
   transaction.objectStore(FILES).put(meta, id);
   await committed(transaction);
@@ -116,6 +132,7 @@ export async function deleteFile(id: string): Promise<void> {
 export class StoredFile implements ByteSource {
   readonly size: number;
   readonly type: string;
+  readonly storedAt: number | undefined;
   private readonly chunkSize: number;
   /** The last chunk read: the ZIP reader often reads a header, then the data right after it. */
   private cached?: { index: number; bytes: Uint8Array };
@@ -126,6 +143,7 @@ export class StoredFile implements ByteSource {
   ) {
     this.size = meta.size;
     this.type = meta.type;
+    this.storedAt = meta.storedAt;
     this.chunkSize = meta.chunkSize;
   }
 
@@ -161,4 +179,63 @@ export class StoredFile implements ByteSource {
     }
     return out;
   }
+}
+
+// MARK: - Books and covers
+
+export async function getAllBooks(): Promise<BookRecord[]> {
+  const db = await openDB();
+  return done(db.transaction(BOOKS, "readonly").objectStore(BOOKS).getAll() as IDBRequest<BookRecord[]>);
+}
+
+export async function getBook(id: string): Promise<BookRecord | undefined> {
+  const db = await openDB();
+  return done(db.transaction(BOOKS, "readonly").objectStore(BOOKS).get(id) as IDBRequest<BookRecord | undefined>);
+}
+
+export async function findBookByHash(contentHash: string): Promise<BookRecord | undefined> {
+  const db = await openDB();
+  const index = db.transaction(BOOKS, "readonly").objectStore(BOOKS).index("contentHash");
+  return done(index.get(contentHash) as IDBRequest<BookRecord | undefined>);
+}
+
+/** Saves a record, and its cover when given, together. */
+export async function putBook(record: BookRecord, cover?: StoredCover): Promise<void> {
+  const db = await openDB();
+  const transaction = db.transaction([BOOKS, COVERS], "readwrite");
+  transaction.objectStore(BOOKS).put(record);
+  if (cover) transaction.objectStore(COVERS).put(cover, record.id);
+  await committed(transaction);
+}
+
+export async function getCover(id: string): Promise<StoredCover | undefined> {
+  const db = await openDB();
+  return done(db.transaction(COVERS, "readonly").objectStore(COVERS).get(id) as IDBRequest<StoredCover | undefined>);
+}
+
+/** Removes a book's record, cover and file in one transaction: all of it or none. */
+export async function deleteBook(id: string): Promise<void> {
+  const db = await openDB();
+  const transaction = db.transaction([BOOKS, COVERS, FILES, CHUNKS], "readwrite");
+  transaction.objectStore(BOOKS).delete(id);
+  transaction.objectStore(COVERS).delete(id);
+  transaction.objectStore(FILES).delete(id);
+  transaction.objectStore(CHUNKS).delete(allChunks(id));
+  await committed(transaction);
+}
+
+/** Ids in each store, for tidying up (see Library.reconcile). */
+export async function storedIds(): Promise<{ books: string[]; files: string[]; covers: string[] }> {
+  const db = await openDB();
+  const transaction = db.transaction([BOOKS, FILES, COVERS], "readonly");
+  const keys = (store: string) => done(transaction.objectStore(store).getAllKeys() as IDBRequest<string[]>);
+  const [books, files, covers] = await Promise.all([keys(BOOKS), keys(FILES), keys(COVERS)]);
+  return { books, files, covers };
+}
+
+export async function deleteCover(id: string): Promise<void> {
+  const db = await openDB();
+  const transaction = db.transaction(COVERS, "readwrite");
+  transaction.objectStore(COVERS).delete(id);
+  await committed(transaction);
 }

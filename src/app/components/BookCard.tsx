@@ -1,0 +1,56 @@
+import { accessibilitySummary, authorLine, readingStatus, type BookRecord } from "../../library/model";
+import { useCoverURL } from "../covers";
+
+/** A cover with title, author and reading progress, for the library grid. */
+export function BookCard({ record, onOpen }: { record: BookRecord; onOpen: () => void }) {
+  const status = readingStatus(record);
+  const percent = Math.round(record.progression * 100);
+  return (
+    <button type="button" class="book-card" onClick={onOpen} aria-label={`${record.title}, ${accessibilitySummary(record)}`}>
+      <Cover record={record} />
+      <span class="book-title" aria-hidden="true">
+        {record.title}
+      </span>
+      <span class="book-author" aria-hidden="true">
+        {authorLine(record)}
+      </span>
+      <span class="book-status" aria-hidden="true">
+        {status === "new" && <span class="status-new">New</span>}
+        {status === "finished" && <span class="status-finished">✓ Finished</span>}
+        {status === "reading" && (
+          <>
+            <span class="progress-track">
+              <span class="progress-fill" style={{ width: `${percent}%` }} />
+            </span>
+            <span class="progress-percent">{percent}%</span>
+          </>
+        )}
+      </span>
+    </button>
+  );
+}
+
+/** The cover thumbnail at a 2:3 book shape, or a generated one if the book has none. */
+export function Cover({ record, large }: { record: BookRecord; large?: boolean }) {
+  const url = useCoverURL(record);
+  return (
+    <span class={`cover${large ? " cover-large" : ""}`} data-format={record.format}>
+      {url ? (
+        <img src={url} alt="" draggable={false} />
+      ) : (
+        <span class="cover-generated" style={{ "--cover-hue": String(hue(record.title)) }}>
+          <span class="cover-generated-title">{record.title}</span>
+          <span class="cover-generated-author">{authorLine(record)}</span>
+        </span>
+      )}
+      {record.format === "pdf" && <span class="pdf-badge">PDF</span>}
+    </span>
+  );
+}
+
+/** A stable colour per title, so a generated cover looks the same every time. */
+function hue(title: string): number {
+  let sum = 0;
+  for (const c of title) sum = (sum * 31 + c.codePointAt(0)!) % 360;
+  return sum;
+}
